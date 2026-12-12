@@ -7,6 +7,13 @@ import type {
   RegisterPayload,
 } from "@/types/auth";
 import type { ApiHealthResponse } from "@/types/health";
+import type {
+  CreateWorkspacePayload,
+  CurrentWorkspaceResponse,
+  UpdateWorkspacePayload,
+  WorkspaceListResponse,
+  WorkspaceResponse,
+} from "@/types/workspace";
 
 export class ApiError extends Error {
   public readonly status: number;
@@ -66,6 +73,13 @@ export async function getCsrfCookie(): Promise<void> {
 interface RequestOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
   requiresCsrf?: boolean;
+  workspaceId?: string | null;
+}
+
+let activeWorkspaceHeaderId: string | null = null;
+
+export function setApiActiveWorkspaceId(workspaceId: string | null): void {
+  activeWorkspaceHeaderId = workspaceId;
 }
 
 async function parseErrorResponse(response: Response): Promise<ApiError> {
@@ -94,8 +108,14 @@ export async function apiRequest<T>(
   path: string,
   options: RequestOptions = {},
 ): Promise<T> {
-  const { body, headers, method = "GET", requiresCsrf = false, ...rest } =
-    options;
+  const {
+    body,
+    headers,
+    method = "GET",
+    requiresCsrf = false,
+    workspaceId,
+    ...rest
+  } = options;
 
   const isMutating = ["POST", "PUT", "PATCH", "DELETE"].includes(
     method.toUpperCase(),
@@ -104,6 +124,9 @@ export async function apiRequest<T>(
   if (requiresCsrf && isMutating && !getXsrfTokenFromCookie()) {
     await getCsrfCookie();
   }
+
+  const effectiveWorkspaceId =
+    workspaceId !== undefined ? workspaceId : activeWorkspaceHeaderId;
 
   const executeFetch = async (): Promise<Response> => {
     const xsrfToken = isMutating ? getXsrfTokenFromCookie() : null;
@@ -116,6 +139,9 @@ export async function apiRequest<T>(
         Accept: "application/json",
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
         ...(xsrfToken ? { "X-XSRF-TOKEN": xsrfToken } : {}),
+        ...(effectiveWorkspaceId
+          ? { "X-Workspace-Id": effectiveWorkspaceId }
+          : {}),
         ...headers,
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -177,4 +203,52 @@ export async function logoutRequest(): Promise<{ message: string }> {
 export async function fetchAuthenticatedUser(): Promise<AuthUser> {
   const data = await apiRequest<AuthenticatedUserResponse>("/api/user");
   return data.user;
+}
+
+export async function listWorkspacesRequest(): Promise<WorkspaceListResponse> {
+  return apiRequest<WorkspaceListResponse>("/api/workspaces");
+}
+
+export async function createWorkspaceRequest(
+  payload: CreateWorkspacePayload,
+): Promise<WorkspaceResponse> {
+  return apiRequest<WorkspaceResponse>("/api/workspaces", {
+    method: "POST",
+    body: payload,
+    requiresCsrf: true,
+  });
+}
+
+export async function getWorkspaceRequest(
+  workspaceId: string,
+): Promise<WorkspaceResponse> {
+  return apiRequest<WorkspaceResponse>(`/api/workspaces/${workspaceId}`);
+}
+
+export async function updateWorkspaceRequest(
+  workspaceId: string,
+  payload: UpdateWorkspacePayload,
+): Promise<WorkspaceResponse> {
+  return apiRequest<WorkspaceResponse>(`/api/workspaces/${workspaceId}`, {
+    method: "PATCH",
+    body: payload,
+    requiresCsrf: true,
+  });
+}
+
+export async function deleteWorkspaceRequest(
+  workspaceId: string,
+): Promise<{ message: string }> {
+  return apiRequest<{ message: string }>(`/api/workspaces/${workspaceId}`, {
+    method: "DELETE",
+    requiresCsrf: true,
+  });
+}
+
+export async function getCurrentWorkspaceRequest(
+  workspaceIdHint?: string | null,
+): Promise<CurrentWorkspaceResponse> {
+  return apiRequest<CurrentWorkspaceResponse>("/api/workspaces/current", {
+    workspaceId: workspaceIdHint ?? null,
+  });
 }

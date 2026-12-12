@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\WorkspaceController;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -37,6 +38,13 @@ Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:lo
 Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/user', [AuthController::class, 'user']);
+
+    Route::get('/workspaces', [WorkspaceController::class, 'index']);
+    Route::post('/workspaces', [WorkspaceController::class, 'store']);
+    Route::get('/workspaces/current', [WorkspaceController::class, 'current']);
+    Route::get('/workspaces/{workspace}', [WorkspaceController::class, 'show'])->whereUuid('workspace');
+    Route::patch('/workspaces/{workspace}', [WorkspaceController::class, 'update'])->whereUuid('workspace');
+    Route::delete('/workspaces/{workspace}', [WorkspaceController::class, 'destroy'])->whereUuid('workspace');
 });
 
 Route::prefix('v1')->group(function (): void {

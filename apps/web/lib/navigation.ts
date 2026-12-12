@@ -135,15 +135,3 @@ export function findNavItemByPath(pathname: string): NavItem | undefined {
     (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
   );
 }
-
-export interface VisualWorkspace {
-  id: string;
-  name: string;
-  type: string;
-}
-
-export const visualWorkspaces: VisualWorkspace[] = [
-  { id: "personal", name: "Personal", type: "Pribadi" },
-  { id: "family", name: "Family", type: "Keluarga" },
-  { id: "shared", name: "Shared", type: "Kolaborasi" },
-];

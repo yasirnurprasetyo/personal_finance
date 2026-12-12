@@ -142,17 +142,32 @@ Karena frontend (Next.js) dan backend (Laravel) dipisahkan namun melayani aplika
 
 ---
 
-## 7. Standar Keamanan Multi-User & Workspace Isolation
+## 7. Arsitektur Workspace, Keamanan Multi-User & Workspace Isolation
 
-Isolasi data antar workspace adalah persyaratan keamanan kritis (*tenant isolation*):
+Setiap ruang kerja keuangan (*workspace*) bertipe `PERSONAL`, `FAMILY`, atau `SHARED` menjadi batas isolasi penuh bagi seluruh data akuntansi (`workspaces` dan `workspace_members`). Pembuat workspace otomatis didaftarkan sebagai `owner_id` sekaligus anggota pertama dalam satu `DB::transaction`.
 
+### Endpoint Workspace API (`apps/api/routes/api.php`)
+Seluruh endpoint dilindungi middleware `auth:sanctum`:
+- `GET /api/workspaces` — Daftar workspace yang diikuti pengguna (`Workspace::forMember($user)`).
+- `POST /api/workspaces` — Pembuatan workspace baru (`StoreWorkspaceRequest`) + keanggotaan pemilik atomik.
+- `GET /api/workspaces/current` — Resolusi dan validasi workspace aktif (`CurrentWorkspaceResolver`).
+- `GET /api/workspaces/{workspace}` — Detail workspace (otorisasi `WorkspacePolicy@view`, hanya anggota).
+- `PATCH /api/workspaces/{workspace}` — Pembaruan workspace (`UpdateWorkspaceRequest`, hanya `owner_id` via `WorkspacePolicy@update`).
+- `DELETE /api/workspaces/{workspace}` — Penghapusan workspace (hanya `owner_id` via `WorkspacePolicy@delete`).
+
+### Perilaku Pemilihan & Pergantian Workspace Aktif
+- **Validasi Server-Side (`CurrentWorkspaceResolver`)**: Workspace aktif diselesaikan dari header `X-Workspace-Id` (atau query `workspace_id`) bila dikirim, lalu diverifikasi keanggotaannya di database; akses dengan UUID workspace non-anggota ditolak dengan `403 Forbidden`. Jika tidak ada header, backend membaca `current_workspace_id` dari sesi Sanctum atau melakukan fallback ke workspace pertama milik pengguna.
+- **Konteks Frontend (`WorkspaceProvider`)**: Menyimpan state `workspaces`, `currentWorkspace`, dan `workspaceVersion`. Hint ID workspace disimpan per-user di `localStorage` semata untuk konsistensi saat *refresh* dan selalu divalidasi ulang oleh backend. Saat pengguna berpindah workspace, header `X-Workspace-Id` diperbarui pada `api-client`, `workspaceVersion` dinaikkan untuk memicu ulang render/fetch modul terikat workspace, dan `router.refresh()` dijalankan.
+- **Fondasi Middleware Bisnis (`EnsureWorkspaceContext`)**: Tersedia untuk endpoint modul keuangan pada phase selanjutnya agar setiap request bisnis wajib memiliki konteks workspace terverifikasi.
+
+### Prinsip Isolasi Data Berlapis
 1. **Identitas Resource Berbasis UUID**
-   - Seluruh tabel utama menggunakan `UUID` sebagai primary key untuk mencegah enumerasi ID berurutan (*IDOR / predictable resource enumeration*).
+   - Seluruh tabel utama (`users`, `workspaces`, `workspace_members`, dan tabel akuntansi mendatang) menggunakan `UUID` sebagai primary key untuk mencegah enumerasi ID berurutan (*IDOR*).
 2. **Otorisasi Berlapis (Middleware + Policies + Gates)**
-   - Setiap request terautentikasi harus melewati pemeriksaan keanggotaan workspace.
-   - **Laravel Policies & Gates** memverifikasi apakah pengguna memiliki izin atas aksi spesifik pada workspace tersebut (misalnya hanya pemilik/admin workspace yang dapat mengelola anggota atau menutup periode akuntansi).
+   - Setiap request terautentikasi harus melewati pemeriksaan keanggotaan workspace (`EnsureWorkspaceContext` / `Workspace::forMember`).
+   - **Laravel Policies & Gates** (`WorkspacePolicy`) memverifikasi izin aksi pada workspace (anggota dapat melihat detail; hanya pemilik yang dapat mengubah/menghapus pada fase ini).
 3. **Strict Workspace Scoping di Eloquent**
-   - Setiap query pada data keuangan wajib memfilter `workspace_id` secara eksplisit (atau melalui *scoped repository/query builder* yang terikat ke workspace aktif).
+   - Setiap query pada data keuangan wajib memfilter `workspace_id` secara eksplisit melalui scope/repository yang terikat ke workspace aktif.
    - Validasi Form Request dan Accounting Engine wajib memastikan seluruh akun (`account_id`) yang direferensikan dalam satu transaksi/jurnal berasal dari `workspace_id` yang sama.
 4. **PostgreSQL Row Level Security (RLS)**
    - PostgreSQL RLS disiapkan sebagai lapisan keamanan pertahanan mendalam (*defense-in-depth*) pada tabel-tabel sensitif berkolom `workspace_id`.
