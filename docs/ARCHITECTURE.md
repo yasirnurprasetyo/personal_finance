@@ -125,15 +125,20 @@ Backend Laravel 13 disusun sebagai **Modular Monolith** agar batas domain akunta
 
 Karena frontend (Next.js) dan backend (Laravel) dipisahkan namun melayani aplikasi SPA yang sama, autentikasi menggunakan **Laravel Sanctum SPA Authentication (Stateful Cookie-Based)**:
 
-1. **Konfigurasi Domain & CORS**
-   - Frontend dan backend beroperasi pada domain/subdomain yang berbagi *top-level site* (misalnya `app.domain.tld` dan `api.domain.tld`, atau `localhost:3000` dan `localhost:8000` pada pengembangan lokal) dengan `SANCTUM_STATEFUL_DOMAINS` dan `SESSION_DOMAIN` terkonfigurasi tepat.
-   - `Access-Control-Allow-Credentials: true` diaktifkan pada middleware CORS Laravel untuk origin frontend yang diizinkan, dan Next.js selalu menyertakan `credentials: 'include'` pada permintaan HTTP.
-2. **Alur Handshake CSRF & Login**
-   - Sebelum mutasi autentikasi (login/register), frontend memanggil `GET /sanctum/csrf-cookie` untuk memperoleh cookie `XSRF-TOKEN`.
-   - Setiap request mutasi (`POST`, `PUT`, `PATCH`, `DELETE`) dari Next.js menyertakan header `X-XSRF-TOKEN`.
-   - Setelah login berhasil, Laravel menerbitkan session cookie yang bersifat `HttpOnly`, `SameSite=Lax` (atau `Strict` sesuai topologi), dan `Secure` di lingkungan HTTPS/produksi.
-3. **Keamanan Sesi Klien**
-   - Tidak ada *bearer token* atau kredensial jangka panjang yang disimpan di `localStorage` atau `sessionStorage` browser, sehingga meminimalkan risiko pencurian token melalui XSS.
+1. **Konfigurasi Domain, CORS & Cookie**
+   - Frontend dan backend beroperasi pada domain yang berbagi *top-level site* (secara lokal `http://localhost:3000` dan `http://localhost:8000`) dengan `SANCTUM_STATEFUL_DOMAINS=localhost:3000,127.0.0.1:3000`, `SESSION_DOMAIN=localhost`, `SESSION_HTTP_ONLY=true`, dan `SESSION_SAME_SITE=lax` (`SESSION_SECURE_COOKIE=true` di HTTPS/produksi).
+   - `Access-Control-Allow-Credentials: true` diaktifkan pada `config/cors.php` untuk `CORS_ALLOWED_ORIGINS`, dan client terpusat di Next.js (`apps/web/lib/api-client.ts`) selalu menyertakan `credentials: 'include'`.
+2. **Endpoint Autentikasi API (`apps/api/routes/api.php`)**
+   - `GET /sanctum/csrf-cookie` — Inisialisasi cookie `XSRF-TOKEN`.
+   - `POST /api/register` — Registrasi akun baru (`User` ber-UUID, validasi `RegisterRequest`, transaksi database, langsung membentuk sesi login).
+   - `POST /api/login` — Autentikasi email/password dengan proteksi *rate limiting* (`throttle:login`, maks 5 percobaan/menit per email+IP).
+   - `POST /api/logout` — Dilindungi `auth:sanctum`; mencabut autentikasi, menginvalidasi sesi, dan meregenerasi CSRF token.
+   - `GET /api/user` — Dilindungi `auth:sanctum`; mengembalikan data pengguna terautentikasi melalui `UserResource` (tanpa field sensitif `password` atau `remember_token`).
+3. **Alur Sesi Frontend (`apps/web`)**
+   - `AuthProvider` memeriksa status autentikasi saat aplikasi dimuat melalui `GET /api/user`.
+   - Rute terproteksi (`(app)`) dibungkus `AuthGuard` yang mengalihkan pengguna belum login ke `/login`.
+   - Rute tamu (`/login`, `/register`) mengalihkan pengguna yang sudah login ke `/dashboard`.
+   - Tidak ada *bearer token* atau kredensial jangka panjang yang disimpan di `localStorage` atau `sessionStorage` browser.
 
 ---
 

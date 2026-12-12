@@ -2,11 +2,12 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Bell,
   Building2,
   ChevronDown,
+  LogOut,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
@@ -14,6 +15,8 @@ import {
   User,
   Users,
 } from "lucide-react";
+import { toast } from "sonner";
+import { useAuth } from "@/components/providers/auth-provider";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -56,18 +59,50 @@ interface AppHeaderProps {
   onOpenMobileDrawer: () => void;
 }
 
+function getInitials(name: string | undefined): string {
+  if (!name) {
+    return "U";
+  }
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) {
+    return "U";
+  }
+  if (parts.length === 1) {
+    return (parts[0] ?? "U").slice(0, 2).toUpperCase();
+  }
+  return `${parts[0]?.[0] ?? ""}${parts[parts.length - 1]?.[0] ?? ""}`.toUpperCase();
+}
+
 export function AppHeader({
   sidebarCollapsed,
   onToggleSidebarCollapse,
   onOpenMobileDrawer,
 }: AppHeaderProps) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { user, logout } = useAuth();
   const [selectedWorkspace, setSelectedWorkspace] = React.useState("personal");
+  const [isLoggingOut, setIsLoggingOut] = React.useState(false);
 
   const activeNav = findNavItemByPath(pathname);
   const activeGroup = navigationGroups.find((group) =>
     group.items.some((item) => item.id === activeNav?.id),
   );
+
+  const handleLogout = async () => {
+    setIsLoggingOut(true);
+    try {
+      await logout();
+      toast.success("Anda telah keluar dari sesi.");
+      router.replace("/login");
+    } finally {
+      setIsLoggingOut(false);
+    }
+  };
+
+  const displayName = user?.name ?? "Pengguna";
+  const displayEmail = user?.email ?? "";
+  const initials = getInitials(user?.name);
 
   return (
     <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-2 border-b border-border bg-card/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-card/80 sm:px-6">
@@ -186,10 +221,10 @@ export function AppHeader({
               aria-label="Menu profil pengguna"
             >
               <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
-                PP
+                {initials}
               </span>
-              <span className="hidden text-sm font-medium md:inline">
-                Pengguna
+              <span className="hidden max-w-[120px] truncate text-sm font-medium md:inline">
+                {displayName}
               </span>
               <ChevronDown className="hidden h-3.5 w-3.5 text-muted-foreground sm:inline" />
             </Button>
@@ -197,12 +232,14 @@ export function AppHeader({
           <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuLabel className="font-normal">
               <div className="flex flex-col space-y-0.5">
-                <p className="text-sm font-medium text-foreground">
-                  Pengguna Personal
+                <p className="truncate text-sm font-medium text-foreground">
+                  {displayName}
                 </p>
-                <p className="text-xs text-muted-foreground">
-                  Mode pratinjau layout (belum login)
-                </p>
+                {displayEmail ? (
+                  <p className="truncate text-xs text-muted-foreground">
+                    {displayEmail}
+                  </p>
+                ) : null}
               </div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
@@ -223,6 +260,15 @@ export function AppHeader({
                 <Settings className="h-4 w-4" />
                 <span>Pengaturan</span>
               </Link>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={handleLogout}
+              disabled={isLoggingOut}
+              className="text-destructive focus:text-destructive"
+            >
+              <LogOut className="h-4 w-4" />
+              <span>{isLoggingOut ? "Keluar..." : "Keluar"}</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

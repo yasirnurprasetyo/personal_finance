@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\AuthController;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -30,6 +31,14 @@ Route::get('/health', function (): JsonResponse {
     ]);
 });
 
+Route::post('/register', [AuthController::class, 'register']);
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
+
+Route::middleware('auth:sanctum')->group(function (): void {
+    Route::post('/logout', [AuthController::class, 'logout']);
+    Route::get('/user', [AuthController::class, 'user']);
+});
+
 Route::prefix('v1')->group(function (): void {
-    // Endpoint bisnis versi 1 akan ditambahkan mulai Phase 2.
+    // Endpoint bisnis versi 1 akan ditambahkan pada phase berikutnya.
 });

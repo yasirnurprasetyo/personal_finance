@@ -39,6 +39,21 @@ cp apps/web/.env.example apps/web/.env.local
 
 Sesuaikan kredensial PostgreSQL pada `apps/api/.env` (`DB_CONNECTION=pgsql`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`).
 
+#### Environment Variable Autentikasi SPA (Sanctum + CORS)
+- Pada `apps/api/.env`:
+  - `APP_URL=http://localhost:8000`
+  - `SESSION_DRIVER=database`
+  - `SESSION_DOMAIN=localhost`
+  - `SESSION_HTTP_ONLY=true`
+  - `SESSION_SAME_SITE=lax`
+  - `SESSION_SECURE_COOKIE=false` *(ubah menjadi `true` pada HTTPS produksi)*
+  - `CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000`
+  - `SANCTUM_STATEFUL_DOMAINS=localhost:3000,127.0.0.1:3000`
+- Pada `apps/web/.env.local`:
+  - `NEXT_PUBLIC_API_URL=http://localhost:8000`
+
+> **Catatan Lokal**: Gunakan hostname yang sama (`http://localhost:3000` dan `http://localhost:8000`) saat mengakses dari browser agar cookie sesi Sanctum (`SESSION_DOMAIN=localhost`) dan proteksi CSRF bekerja dengan benar.
+
 ### 2. Opsi A — Menggunakan Docker Compose
 
 ```bash
@@ -55,7 +70,7 @@ docker compose up --build
    composer install
    php artisan key:generate
    php artisan migrate
-   php artisan serve --host=127.0.0.1 --port=8000
+   php artisan serve --host=localhost --port=8000
    ```
 3. Jalankan frontend Next.js:
    ```bash
@@ -66,5 +81,5 @@ docker compose up --build
 
 ## Verifikasi Awal
 
-- **Backend Health Check**: `GET http://127.0.0.1:8000/api/health`
-- **Frontend**: `http://localhost:3000`
+- **Backend Health Check**: `GET http://localhost:8000/api/health`
+- **Frontend**: `http://localhost:3000` (otomatis mengarahkan ke `/login` jika belum terautentikasi)
