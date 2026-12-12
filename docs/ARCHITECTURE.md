@@ -1,0 +1,184 @@
+# ARCHITECTURE — Personal Finance Accounting System
+
+## 1. Gambaran Umum Arsitektur
+
+Aplikasi **Personal Finance Accounting System** menggunakan arsitektur **Frontend dan Backend Terpisah (*Decoupled Client-Server Architecture*)**:
+
+- **Frontend (`apps/web`)**: Aplikasi web SPA/SSR modern berbasis **Next.js App Router** yang berfungsi murni sebagai lapisan presentasi (*presentation layer*) dan interaksi pengguna berbahasa Indonesia.
+- **Backend (`apps/api`)**: Aplikasi REST API berbasis **Laravel 13** yang dirancang dengan pola **Modular Monolith** sebagai satu-satunya pusat logika bisnis (*business logic*), mesin akuntansi (*Accounting Engine*), autentikasi, dan otorisasi.
+- **Database**: **PostgreSQL** sebagai *Single Source of Truth* untuk seluruh data relasional dan catatan akuntansi yang terikat integritas transaksional ACID.
+
+> **Batasan Arsitektur Tegas**:
+> Sistem **tidak menggunakan** arsitektur microservices, **tidak menggunakan** Inertia.js, **tidak menggunakan** NestJS, **tidak menggunakan** Prisma, dan **tidak menggunakan** Better Auth.
+
+```text
++-----------------------------------+          HTTPS / REST JSON (Cookie + CSRF)         +-----------------------------------------+
+|        FRONTEND (apps/web)        |  ----------------------------------------------->  |           BACKEND (apps/api)            |
+|  Next.js App Router + TypeScript  |                                                    |      Laravel 13 (Modular Monolith)      |
+|  Tailwind + shadcn/ui + Recharts  |  <-----------------------------------------------  |  Sanctum | Policies | Accounting Engine |
+|  TanStack Query + RHF + Zod       |          JSON Responses & Error Envelopes          +-----------------------------------------+
++-----------------------------------+                                                                        |
+                                                                                                             | Eloquent ORM & DB::transaction
+                                                                                                             v
+                                                                                         +-----------------------------------------+
+                                                                                         |          DATABASE (PostgreSQL)          |
+                                                                                         |  UUID PK | NUMERIC | FK & Constraints   |
+                                                                                         |  Row Level Security (RLS)               |
+                                                                                         +-----------------------------------------+
+```
+
+---
+
+## 2. Struktur Repository yang Direncanakan
+
+Struktur monorepo terorganisasi untuk memisahkan kode frontend, backend, dokumentasi, infrastruktur, dan CI/CD:
+
+```text
+personal-finance/               # Root workspace proyek (/home/yasir/accounting-system)
+├── apps/
+│   ├── web/                    # Frontend: Next.js App Router (dikelola dengan pnpm)
+│   └── api/                    # Backend: Laravel 13 REST API (dikelola dengan Composer)
+│
+├── docs/                       # Dokumentasi arsitektur, spesifikasi, dan panduan
+│   ├── MASTER_SPECIFICATION.md
+│   ├── ARCHITECTURE.md
+│   ├── TECH_STACK.md
+│   └── DEVELOPMENT_GUIDELINES.md
+│
+├── infrastructure/
+│   └── docker/                 # Dockerfile & konfigurasi service (Nginx/PHP-FPM/Node/Postgres)
+│
+├── .github/
+│   └── workflows/              # Pipeline CI/CD GitHub Actions
+│
+├── docker-compose.yml          # Orkestrasi layanan lokal (web, api, postgres, redis, dll.)
+└── README.md                   # Ringkasan onboarding repository
+```
+
+---
+
+## 3. Pembagian Tanggung Jawab Frontend dan Backend
+
+Pemisahan tanggung jawab diterapkan secara ketat untuk menjaga integritas akuntansi dan mencegah kebocoran logika bisnis ke sisi klien.
+
+### Tanggung Jawab Frontend (`apps/web`)
+- Menyajikan antarmuka pengguna berbahasa Indonesia yang responsif menggunakan Tailwind CSS dan shadcn/ui.
+- Mengelola navigasi App Router, state formulir (React Hook Form), dan validasi bentuk masukan awal di klien menggunakan Zod (hanya sebagai UX feedback).
+- Mengelola pengambilan data, caching, invalidasi cache, dan sinkronisasi status mutasi melalui TanStack Query.
+- Menampilkan visualisasi grafik keuangan (Recharts) berdasarkan data agregasi yang telah dihitung oleh backend.
+- Melakukan pemformatan tampilan mata uang IDR (`Rp`) dan konversi tampilan tanggal/waktu ke zona waktu `Asia/Jakarta`.
+- **Larangan Mutlak Frontend**:
+  - Tidak boleh menjalankan business logic akuntansi.
+  - Tidak boleh menentukan pasangan akun debit/kredit sebagai sumber kebenaran.
+  - Tidak boleh menghitung saldo akhir akun, laba/rugi, atau neraca secara mandiri sebagai sumber kebenaran.
+
+### Tanggung Jawab Backend (`apps/api`)
+- Bertindak sebagai pusat tunggal (*Single Source of Truth*) seluruh business logic dan aturan akuntansi.
+- Mengelola autentikasi pengguna (Laravel Sanctum) dan otorisasi akses workspace (Policies & Gates).
+- Memvalidasi seluruh input HTTP menggunakan **Laravel Form Request**.
+- Mengelola **Accounting Engine**: transformasi transaksi (pemasukan, pengeluaran, transfer, jurnal umum) menjadi jurnal double-entry, validasi debit = kredit, atomic posting, imutabilitas jurnal *posted*, dan *reversal journal*.
+- Mengelola validasi *Idempotency-Key*, kunci periode keuangan (*Period Closing*), dan pencatatan *Audit Trail*.
+- Menyediakan endpoint REST API untuk laporan keuangan (Buku Besar, Neraca Saldo, Laba Rugi, Neraca) yang seluruh kalkulasinya dieksekusi di sisi server/database.
+
+---
+
+## 4. Arsitektur Modular Monolith pada Backend Laravel
+
+Backend Laravel 13 disusun sebagai **Modular Monolith** agar batas domain akuntansi tetap jelas tanpa kompleksitas jaringan microservices. Setiap modul memiliki tanggung jawab terisolasi dan berkomunikasi melalui antarmuka layanan/kontrak internal di dalam satu proses aplikasi.
+
+### Rancangan Modul Domain Inti
+
+| Modul | Tanggung Jawab Utama |
+| :--- | :--- |
+| **Identity & Auth** | Manajemen akun pengguna, profil, sesi SPA Sanctum, dan verifikasi kredensial. |
+| **Workspace & Access** | Pembuatan workspace, manajemen anggota, peran (*owner/admin/member/viewer* sesuai kebutuhan), dan penegakan isolasi tenant. |
+| **Chart of Accounts (CoA)** | Pengelolaan kategori dan akun akuntansi (Aset, Liabilitas, Ekuitas, Pendapatan, Beban) per workspace. |
+| **Accounting Engine** | Inti mesin double-entry: pembuatan jurnal, validasi `debit = credit`, atomic posting, penjagaan imutabilitas, dan *reversal journal*. |
+| **Transactions** | Pemrosesan alur bisnis untuk Pemasukan, Pengeluaran, Transfer, dan Jurnal Umum yang memanggil Accounting Engine. |
+| **Period Closing** | Pengelolaan periode akuntansi per workspace, proses penutupan periode, dan validasi kunci tanggal transaksi. |
+| **Reporting** | Query dan agregasi laporan keuangan (Buku Besar, Neraca Saldo, Laba Rugi, Neraca, ringkasan dashboard). |
+| **Audit Trail** | Pencatatan *append-only* atas seluruh event penting sistem dan mutasi keuangan. |
+
+---
+
+## 5. Komunikasi Next.js dengan Laravel REST API
+
+1. **Protokol & Format Pertukaran**
+   - Komunikasi menggunakan **REST API** berbasis JSON melalui HTTPS (HTTP di lingkungan pengembangan lokal).
+   - Prefiks endpoint terversi, misalnya `/api/v1/...`.
+   - Seluruh request menyertakan header `Accept: application/json` dan `Content-Type: application/json`.
+2. **Scoping Konteks Workspace**
+   - Endpoint yang beroperasi pada data keuangan wajib menyertakan konteks workspace secara eksplisit, baik melalui path resource (`/api/v1/workspaces/{workspaceId}/...`) maupun header terverifikasi, dan divalidasi ulang oleh backend terhadap keanggotaan pengguna terautentikasi.
+3. **Idempotency pada Mutasi Keuangan**
+   - Request pembuatan/posting transaksi dan jurnal dari Next.js mengirimkan header `Idempotency-Key` (berupa UUID v4 per aksi submit).
+   - Backend menyimpan hasil response untuk kunci tersebut dalam ruang lingkup user/workspace guna mencegah duplikasi jurnal jika terjadi *double submit* atau *network retry*.
+4. **Representasi Nominal & Waktu di Wire Protocol**
+   - Nominal IDR dikirim sebagai representasi string desimal tervalidasi (atau angka presisi tetap tanpa floating-point) agar tidak kehilangan presisi saat serialisasi JSON.
+   - Timestamp dikirim dalam format ISO-8601 lengkap dengan offset/UTC; tanggal akuntansi (*transaction_date*) dikirim sebagai tanggal kalender `YYYY-MM-DD` sesuai konteks `Asia/Jakarta`.
+5. **Penanganan Error Terstandar**
+   - Validasi Form Request Laravel mengembalikan HTTP `422 Unprocessable Entity` dengan struktur `message` dan `errors` berbahasa Indonesia agar mudah dipetakan oleh React Hook Form di frontend.
+   - Pelanggaran otorisasi mengembalikan `403 Forbidden`; sesi tidak valid mengembalikan `401 Unauthorized`; konflik periode tertutup/idempotency mengembalikan `409 Conflict` atau `422` sesuai konvensi API.
+
+---
+
+## 6. Pendekatan Autentikasi Laravel Sanctum untuk SPA
+
+Karena frontend (Next.js) dan backend (Laravel) dipisahkan namun melayani aplikasi SPA yang sama, autentikasi menggunakan **Laravel Sanctum SPA Authentication (Stateful Cookie-Based)**:
+
+1. **Konfigurasi Domain & CORS**
+   - Frontend dan backend beroperasi pada domain/subdomain yang berbagi *top-level site* (misalnya `app.domain.tld` dan `api.domain.tld`, atau `localhost:3000` dan `localhost:8000` pada pengembangan lokal) dengan `SANCTUM_STATEFUL_DOMAINS` dan `SESSION_DOMAIN` terkonfigurasi tepat.
+   - `Access-Control-Allow-Credentials: true` diaktifkan pada middleware CORS Laravel untuk origin frontend yang diizinkan, dan Next.js selalu menyertakan `credentials: 'include'` pada permintaan HTTP.
+2. **Alur Handshake CSRF & Login**
+   - Sebelum mutasi autentikasi (login/register), frontend memanggil `GET /sanctum/csrf-cookie` untuk memperoleh cookie `XSRF-TOKEN`.
+   - Setiap request mutasi (`POST`, `PUT`, `PATCH`, `DELETE`) dari Next.js menyertakan header `X-XSRF-TOKEN`.
+   - Setelah login berhasil, Laravel menerbitkan session cookie yang bersifat `HttpOnly`, `SameSite=Lax` (atau `Strict` sesuai topologi), dan `Secure` di lingkungan HTTPS/produksi.
+3. **Keamanan Sesi Klien**
+   - Tidak ada *bearer token* atau kredensial jangka panjang yang disimpan di `localStorage` atau `sessionStorage` browser, sehingga meminimalkan risiko pencurian token melalui XSS.
+
+---
+
+## 7. Standar Keamanan Multi-User & Workspace Isolation
+
+Isolasi data antar workspace adalah persyaratan keamanan kritis (*tenant isolation*):
+
+1. **Identitas Resource Berbasis UUID**
+   - Seluruh tabel utama menggunakan `UUID` sebagai primary key untuk mencegah enumerasi ID berurutan (*IDOR / predictable resource enumeration*).
+2. **Otorisasi Berlapis (Middleware + Policies + Gates)**
+   - Setiap request terautentikasi harus melewati pemeriksaan keanggotaan workspace.
+   - **Laravel Policies & Gates** memverifikasi apakah pengguna memiliki izin atas aksi spesifik pada workspace tersebut (misalnya hanya pemilik/admin workspace yang dapat mengelola anggota atau menutup periode akuntansi).
+3. **Strict Workspace Scoping di Eloquent**
+   - Setiap query pada data keuangan wajib memfilter `workspace_id` secara eksplisit (atau melalui *scoped repository/query builder* yang terikat ke workspace aktif).
+   - Validasi Form Request dan Accounting Engine wajib memastikan seluruh akun (`account_id`) yang direferensikan dalam satu transaksi/jurnal berasal dari `workspace_id` yang sama.
+4. **PostgreSQL Row Level Security (RLS)**
+   - PostgreSQL RLS disiapkan sebagai lapisan keamanan pertahanan mendalam (*defense-in-depth*) pada tabel-tabel sensitif berkolom `workspace_id`.
+   - Koneksi/transaksi database pada request terautentikasi dapat menetapkan variabel sesi PostgreSQL (misalnya `SET LOCAL app.current_workspace_id = '...'`), sehingga kebijakan RLS pada level database tetap memblokir pembacaan atau penulisan lintas workspace meskipun terjadi kelalaian di lapisan aplikasi.
+
+---
+
+## 8. Standar Database untuk Aplikasi Akuntansi
+
+PostgreSQL dipilih sebagai basis data utama dengan standar ketat untuk sistem pembukuan double-entry:
+
+1. **Primary Key & Relasi**
+   - Seluruh entitas menggunakan `UUID` sebagai primary key.
+   - Foreign key constraint ditegakkan di level database (`ON DELETE RESTRICT` untuk entitas akuntansi historis seperti akun CoA yang sudah memiliki jurnal, guna menjaga integritas buku besar).
+2. **Tipe Data Nominal Keuangan**
+   - Seluruh kolom jumlah uang (debit, kredit, nominal transaksi, saldo) wajib menggunakan `NUMERIC` PostgreSQL (contoh: `NUMERIC(18, 2)` atau `NUMERIC(19, 4)`), **dilarang keras** menggunakan `FLOAT`, `DOUBLE PRECISION`, atau `REAL`.
+   - Constraint `CHECK` di database diterapkan untuk mencegah nilai negatif pada kolom debit/kredit (`debit >= 0`, `credit >= 0`) dan memastikan setiap baris jurnal hanya mengisi salah satu sisi atau bernilai valid sesuai aturan desain skema.
+3. **Integritas Transaksional & Concurrency**
+   - Posting jurnal selalu dijalankan dalam `DB::transaction` PostgreSQL.
+   - Untuk operasi sensitif terhadap *race condition* (misalnya validasi period closing, idempotency check, atau pembaruan urutan nomor jurnal), gunakan penguncian pesimistik (`SELECT ... FOR UPDATE`) atau *unique constraint* di database.
+4. **Imutabilitas & Auditability**
+   - Jurnal berstatus *posted* dilindungi dari modifikasi di level service/model dan dapat diperkuat dengan trigger/rule proteksi di PostgreSQL pada fase implementasi jika diperlukan.
+   - Seluruh tabel inti mencatat kolom audit waktu (`created_at`, `updated_at`) dengan `TIMESTAMPTZ` (dan pencatat aktor seperti `created_by` pada dokumen transaksi/jurnal/audit log).
+5. **Zona Waktu**
+   - Database beroperasi dengan penyimpanan timestamp berzona waktu (`TIMESTAMPTZ` berbasis UTC), sementara tanggal pembukuan (*entry_date* / *transaction_date*) bertipe `DATE` mengikuti kalender bisnis `Asia/Jakarta`.
+
+---
+
+## 9. Infrastruktur Pendukung & Observabilitas
+
+- **Error Monitoring**: **Sentry** dipasang baik pada Next.js maupun Laravel untuk melacak exception, performa API, dan konteks request (dengan penyaringan ketat agar data sensitif/PII tidak bocor).
+- **Cache & Queue**: **Redis** digunakan bila dibutuhkan untuk session store, cache laporan/konfigurasi, rate limiting, serta antrean job asinkron (misalnya ekspor laporan atau notifikasi).
+- **Object Storage**: **S3-compatible storage** digunakan bila dibutuhkan untuk penyimpanan bukti transaksi/lampiran secara terpisah dari filesystem kontainer aplikasi.
+- **Database Backup**: Mekanisme *automated database backup* PostgreSQL secara terjadwal dengan retensi terkelola dan verifikasi pemulihan.

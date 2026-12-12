@@ -1,0 +1,27 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Environment files
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Logs & temporary files
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Dependencies & build outputs
+node_modules/
+vendor/
+apps/web/.next/
+apps/web/out/
+apps/api/public/hot
+apps/api/public/storage
+apps/api/storage/*.key
