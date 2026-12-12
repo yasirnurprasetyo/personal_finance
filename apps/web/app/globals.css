@@ -4,18 +4,100 @@
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
+    /* Surface & Background (Light Mode — Slate 50 & White) */
+    --background: 210 40% 98%;
     --foreground: 222.2 84% 4.9%;
+
     --card: 0 0% 100%;
     --card-foreground: 222.2 84% 4.9%;
-    --primary: 222.2 47.4% 11.2%;
-    --primary-foreground: 210 40% 98%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 222.2 84% 4.9%;
+
+    /* Primary — Indigo 600 (#4F46E5) */
+    --primary: 243.4 75.4% 58.6%;
+    --primary-foreground: 0 0% 100%;
+
+    /* Secondary & Muted — Slate 100 / Slate 500 */
     --secondary: 210 40% 96.1%;
     --secondary-foreground: 222.2 47.4% 11.2%;
+
     --muted: 210 40% 96.1%;
     --muted-foreground: 215.4 16.3% 46.9%;
+
+    --accent: 210 40% 96.1%;
+    --accent-foreground: 222.2 47.4% 11.2%;
+
+    /* Semantic Status Colors */
+    --success: 142.1 76.2% 36.3%;
+    --success-foreground: 0 0% 100%;
+    --success-subtle: 138.5 76.5% 96.7%;
+    --success-subtle-foreground: 142.4 71.8% 29.2%;
+
+    --warning: 37.7 92.1% 50.2%;
+    --warning-foreground: 0 0% 100%;
+    --warning-subtle: 48 96.5% 94.5%;
+    --warning-subtle-foreground: 31.8 81% 28.8%;
+
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 0 0% 100%;
+    --destructive-subtle: 0 85.7% 97.3%;
+    --destructive-subtle-foreground: 0 72.2% 50.6%;
+
+    /* Borders, Inputs, Focus Ring — Slate 200 & Indigo */
     --border: 214.3 31.8% 91.4%;
+    --input: 214.3 31.8% 91.4%;
+    --ring: 243.4 75.4% 58.6%;
+
+    /* Radius */
     --radius: 0.5rem;
+  }
+
+  .dark {
+    /* Surface & Background (Dark Mode — Slate 950 & Slate 900) */
+    --background: 222.2 84% 4.9%;
+    --foreground: 210 40% 98%;
+
+    --card: 222.2 47.4% 8.5%;
+    --card-foreground: 210 40% 98%;
+
+    --popover: 222.2 47.4% 8.5%;
+    --popover-foreground: 210 40% 98%;
+
+    /* Primary — Indigo 500 */
+    --primary: 238.7 83.5% 66.7%;
+    --primary-foreground: 222.2 47.4% 11.2%;
+
+    /* Secondary & Muted — Slate 800 / Slate 400 */
+    --secondary: 217.2 32.6% 17.5%;
+    --secondary-foreground: 210 40% 98%;
+
+    --muted: 217.2 32.6% 17.5%;
+    --muted-foreground: 215 20.2% 65.1%;
+
+    --accent: 217.2 32.6% 17.5%;
+    --accent-foreground: 210 40% 98%;
+
+    /* Semantic Status Colors (Dark) */
+    --success: 142.1 70.6% 45.3%;
+    --success-foreground: 144.9 80.4% 10%;
+    --success-subtle: 144.9 60% 14%;
+    --success-subtle-foreground: 141.9 69.2% 68%;
+
+    --warning: 43.3 96.4% 56.3%;
+    --warning-foreground: 20.9 91.7% 14.1%;
+    --warning-subtle: 32 60% 15%;
+    --warning-subtle-foreground: 45.9 96.7% 64.5%;
+
+    --destructive: 0 72.2% 50.6%;
+    --destructive-foreground: 210 40% 98%;
+    --destructive-subtle: 0 55% 16%;
+    --destructive-subtle-foreground: 0 90.6% 70.8%;
+
+    /* Borders, Inputs, Focus Ring — Slate 800 */
+    --border: 217.2 32.6% 17.5%;
+    --input: 217.2 32.6% 17.5%;
+    --ring: 238.7 83.5% 66.7%;
   }
 }
 
@@ -24,7 +106,17 @@
     @apply border-border;
   }
 
+  html {
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
   body {
     @apply bg-background text-foreground antialiased;
+  }
+}
+
+@layer utilities {
+  .tabular-nums-finance {
+    font-variant-numeric: tabular-nums;
   }
 }
