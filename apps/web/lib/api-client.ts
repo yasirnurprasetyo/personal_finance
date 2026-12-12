@@ -10,8 +10,12 @@ import type { ApiHealthResponse } from "@/types/health";
 import type {
   CreateWorkspacePayload,
   CurrentWorkspaceResponse,
+  TransferOwnershipPayload,
+  UpdateWorkspaceMemberRolePayload,
   UpdateWorkspacePayload,
   WorkspaceListResponse,
+  WorkspaceMemberListResponse,
+  WorkspaceMemberResponse,
   WorkspaceResponse,
 } from "@/types/workspace";
 
@@ -251,4 +255,60 @@ export async function getCurrentWorkspaceRequest(
   return apiRequest<CurrentWorkspaceResponse>("/api/workspaces/current", {
     workspaceId: workspaceIdHint ?? null,
   });
+}
+
+export async function listWorkspaceMembersRequest(
+  workspaceId: string,
+): Promise<WorkspaceMemberListResponse> {
+  return apiRequest<WorkspaceMemberListResponse>(
+    `/api/workspaces/${workspaceId}/members`,
+    {
+      workspaceId,
+    },
+  );
+}
+
+export async function updateWorkspaceMemberRoleRequest(
+  workspaceId: string,
+  memberId: string,
+  payload: UpdateWorkspaceMemberRolePayload,
+): Promise<WorkspaceMemberResponse> {
+  return apiRequest<WorkspaceMemberResponse>(
+    `/api/workspaces/${workspaceId}/members/${memberId}`,
+    {
+      method: "PATCH",
+      body: payload,
+      requiresCsrf: true,
+      workspaceId,
+    },
+  );
+}
+
+export async function removeWorkspaceMemberRequest(
+  workspaceId: string,
+  memberId: string,
+): Promise<{ message: string }> {
+  return apiRequest<{ message: string }>(
+    `/api/workspaces/${workspaceId}/members/${memberId}`,
+    {
+      method: "DELETE",
+      requiresCsrf: true,
+      workspaceId,
+    },
+  );
+}
+
+export async function transferWorkspaceOwnershipRequest(
+  workspaceId: string,
+  payload: TransferOwnershipPayload,
+): Promise<WorkspaceResponse> {
+  return apiRequest<WorkspaceResponse>(
+    `/api/workspaces/${workspaceId}/transfer-ownership`,
+    {
+      method: "POST",
+      body: payload,
+      requiresCsrf: true,
+      workspaceId,
+    },
+  );
 }

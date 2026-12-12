@@ -10,6 +10,7 @@ import {
   getCurrentWorkspaceRequest,
   listWorkspacesRequest,
   setApiActiveWorkspaceId,
+  transferWorkspaceOwnershipRequest,
   updateWorkspaceRequest,
 } from "@/lib/api-client";
 import type {
@@ -59,6 +60,10 @@ interface WorkspaceContextValue {
     payload: UpdateWorkspacePayload,
   ) => Promise<Workspace>;
   deleteWorkspace: (workspaceId: string) => Promise<void>;
+  transferOwnership: (
+    workspaceId: string,
+    targetUserId: string,
+  ) => Promise<Workspace>;
 }
 
 const WorkspaceContext = React.createContext<WorkspaceContextValue | undefined>(
@@ -231,6 +236,29 @@ export function WorkspaceProvider({
     [user, currentWorkspace?.id, loadWorkspaces, router],
   );
 
+  const transferOwnership = React.useCallback(
+    async (
+      workspaceId: string,
+      targetUserId: string,
+    ): Promise<Workspace> => {
+      const response = await transferWorkspaceOwnershipRequest(workspaceId, {
+        target_user_id: targetUserId,
+      });
+      const updated = response.workspace;
+
+      setWorkspaces((prev) =>
+        prev.map((item) => (item.id === workspaceId ? updated : item)),
+      );
+      setCurrentWorkspace((prev) =>
+        prev?.id === workspaceId ? updated : prev,
+      );
+      setWorkspaceVersion((prev) => prev + 1);
+      router.refresh();
+      return updated;
+    },
+    [router],
+  );
+
   const value = React.useMemo<WorkspaceContextValue>(
     () => ({
       workspaces,
@@ -244,6 +272,7 @@ export function WorkspaceProvider({
       createWorkspace,
       updateWorkspace,
       deleteWorkspace,
+      transferOwnership,
     }),
     [
       workspaces,
@@ -257,6 +286,7 @@ export function WorkspaceProvider({
       createWorkspace,
       updateWorkspace,
       deleteWorkspace,
+      transferOwnership,
     ],
   );
 
