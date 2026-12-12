@@ -3,6 +3,8 @@
 namespace App\Providers;
 
 use App\Models\Workspace;
+use App\Models\WorkspaceMember;
+use App\Policies\WorkspaceMemberPolicy;
 use App\Policies\WorkspacePolicy;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -27,6 +29,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Gate::policy(Workspace::class, WorkspacePolicy::class);
+        Gate::policy(WorkspaceMember::class, WorkspaceMemberPolicy::class);
 
         RateLimiter::for('login', function (Request $request): Limit {
             $email = Str::transliterate(Str::lower((string) $request->input('email')));

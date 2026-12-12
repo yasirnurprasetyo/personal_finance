@@ -17,6 +17,7 @@ class WorkspaceResource extends JsonResource
     public function toArray(Request $request): array
     {
         $user = $request->user();
+        $currentRole = $user !== null ? $this->roleFor($user) : null;
 
         return [
             'id' => $this->id,
@@ -30,6 +31,7 @@ class WorkspaceResource extends JsonResource
                 'name' => $this->owner->name,
             ]),
             'is_owner' => $user !== null && $user->id === $this->owner_id,
+            'current_user_role' => $currentRole?->value,
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];

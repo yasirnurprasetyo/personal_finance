@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\WorkspaceRole;
 use App\Enums\WorkspaceType;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -49,7 +50,7 @@ class Workspace extends Model
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'workspace_members')
-            ->withPivot(['id', 'joined_at'])
+            ->withPivot(['id', 'role', 'joined_at'])
             ->withTimestamps();
     }
 
@@ -69,5 +70,17 @@ class Workspace extends Model
     public function hasMember(User $user): bool
     {
         return $this->members()->where('user_id', $user->id)->exists();
+    }
+
+    public function memberFor(User $user): ?WorkspaceMember
+    {
+        return $this->members()
+            ->where('user_id', $user->id)
+            ->first();
+    }
+
+    public function roleFor(User $user): ?WorkspaceRole
+    {
+        return $this->memberFor($user)?->role;
     }
 }

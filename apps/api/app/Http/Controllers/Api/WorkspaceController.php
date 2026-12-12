@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\WorkspaceRole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Workspace\StoreWorkspaceRequest;
 use App\Http\Requests\Workspace\UpdateWorkspaceRequest;
@@ -54,6 +55,7 @@ class WorkspaceController extends Controller
             WorkspaceMember::query()->create([
                 'workspace_id' => $created->id,
                 'user_id' => $user->id,
+                'role' => WorkspaceRole::OWNER,
                 'joined_at' => now(),
             ]);
 

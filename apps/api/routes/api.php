@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\WorkspaceController;
+use App\Http\Controllers\Api\WorkspaceMemberController;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -45,6 +46,15 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/workspaces/{workspace}', [WorkspaceController::class, 'show'])->whereUuid('workspace');
     Route::patch('/workspaces/{workspace}', [WorkspaceController::class, 'update'])->whereUuid('workspace');
     Route::delete('/workspaces/{workspace}', [WorkspaceController::class, 'destroy'])->whereUuid('workspace');
+
+    Route::get('/workspaces/{workspace}/members', [WorkspaceMemberController::class, 'index'])
+        ->whereUuid('workspace');
+    Route::patch('/workspaces/{workspace}/members/{member}', [WorkspaceMemberController::class, 'update'])
+        ->whereUuid(['workspace', 'member']);
+    Route::delete('/workspaces/{workspace}/members/{member}', [WorkspaceMemberController::class, 'destroy'])
+        ->whereUuid(['workspace', 'member']);
+    Route::post('/workspaces/{workspace}/transfer-ownership', [WorkspaceMemberController::class, 'transferOwnership'])
+        ->whereUuid('workspace');
 });
 
 Route::prefix('v1')->group(function (): void {

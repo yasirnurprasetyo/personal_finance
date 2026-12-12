@@ -151,21 +151,44 @@ Seluruh endpoint dilindungi middleware `auth:sanctum`:
 - `GET /api/workspaces` — Daftar workspace yang diikuti pengguna (`Workspace::forMember($user)`).
 - `POST /api/workspaces` — Pembuatan workspace baru (`StoreWorkspaceRequest`) + keanggotaan pemilik atomik.
 - `GET /api/workspaces/current` — Resolusi dan validasi workspace aktif (`CurrentWorkspaceResolver`).
-- `GET /api/workspaces/{workspace}` — Detail workspace (otorisasi `WorkspacePolicy@view`, hanya anggota).
-- `PATCH /api/workspaces/{workspace}` — Pembaruan workspace (`UpdateWorkspaceRequest`, hanya `owner_id` via `WorkspacePolicy@update`).
-- `DELETE /api/workspaces/{workspace}` — Penghapusan workspace (hanya `owner_id` via `WorkspacePolicy@delete`).
+- `GET /api/workspaces/{workspace}` — Detail workspace (otorisasi `WorkspacePolicy@view`, seluruh anggota).
+- `PATCH /api/workspaces/{workspace}` — Pembaruan workspace (`UpdateWorkspaceRequest`, peran `OWNER` atau `ADMIN` via `WorkspacePolicy@update`).
+- `DELETE /api/workspaces/{workspace}` — Penghapusan workspace (hanya `OWNER` via `WorkspacePolicy@delete`).
+- `GET /api/workspaces/{workspace}/members` — Daftar anggota workspace (otorisasi `WorkspacePolicy@viewMembers`, peran `OWNER` & `ADMIN`).
+- `PATCH /api/workspaces/{workspace}/members/{member}` — Perubahan peran anggota (`UpdateWorkspaceMemberRoleRequest`, otorisasi `WorkspaceMemberPolicy@updateRole`).
+- `DELETE /api/workspaces/{workspace}/members/{member}` — Penghapusan anggota (`WorkspaceMemberPolicy@remove`).
+- `POST /api/workspaces/{workspace}/transfer-ownership` — Transfer kepemilikan atomik (`TransferOwnershipRequest`, hanya `OWNER` via `WorkspacePolicy@transferOwnership`).
 
 ### Perilaku Pemilihan & Pergantian Workspace Aktif
 - **Validasi Server-Side (`CurrentWorkspaceResolver`)**: Workspace aktif diselesaikan dari header `X-Workspace-Id` (atau query `workspace_id`) bila dikirim, lalu diverifikasi keanggotaannya di database; akses dengan UUID workspace non-anggota ditolak dengan `403 Forbidden`. Jika tidak ada header, backend membaca `current_workspace_id` dari sesi Sanctum atau melakukan fallback ke workspace pertama milik pengguna.
 - **Konteks Frontend (`WorkspaceProvider`)**: Menyimpan state `workspaces`, `currentWorkspace`, dan `workspaceVersion`. Hint ID workspace disimpan per-user di `localStorage` semata untuk konsistensi saat *refresh* dan selalu divalidasi ulang oleh backend. Saat pengguna berpindah workspace, header `X-Workspace-Id` diperbarui pada `api-client`, `workspaceVersion` dinaikkan untuk memicu ulang render/fetch modul terikat workspace, dan `router.refresh()` dijalankan.
 - **Fondasi Middleware Bisnis (`EnsureWorkspaceContext`)**: Tersedia untuk endpoint modul keuangan pada phase selanjutnya agar setiap request bisnis wajib memiliki konteks workspace terverifikasi.
 
+### Otorisasi Berbasis Peran (RBAC) per Workspace
+Peran pengguna melekat pada keanggotaan workspace (`workspace_members.role`, bukan langsung pada akun `users`) dan dikelola secara terpusat melalui enum `App\Enums\WorkspaceRole`, `App\Policies\WorkspacePolicy`, `App\Policies\WorkspaceMemberPolicy`, serta `App\Services\WorkspaceMembershipService`:
+
+1. **Definisi Peran (`WorkspaceRole`)**:
+   - **OWNER**: Kontrol penuh atas workspace (lihat/ubah/hapus workspace, kelola seluruh anggota non-owner, ubah role `ADMIN`/`MEMBER`/`VIEWER`, transfer kepemilikan, akses seluruh fitur). Setiap workspace dijamin hanya memiliki tepat satu `OWNER` aktif (diperkuat dengan *partial unique index* `workspace_members_single_owner_unique`).
+   - **ADMIN**: Dapat melihat dan mengubah pengaturan workspace yang diizinkan, melihat daftar anggota, serta mengelola dan menghapus anggota ber-peran `MEMBER` dan `VIEWER`. Tidak boleh menghapus workspace, mentransfer kepemilikan, menetapkan peran `OWNER`/`ADMIN`, atau mengelola `OWNER` maupun sesama `ADMIN`.
+   - **MEMBER**: Akses operasional modul keuangan (fondasi `manageFinancialRecords`/`readFinancialRecords`), namun dilarang melihat/mengelola anggota, mengubah peran, maupun mengubah pengaturan/kepemilikan workspace.
+   - **VIEWER**: Akses baca-saja (*read-only*) terhadap informasi workspace dan catatan keuangan (`readFinancialRecords`), tanpa izin mutasi data keuangan, keanggotaan, maupun pengaturan workspace.
+
+2. **Aturan Keamanan & Anti-Eskalasi**:
+   - Tidak ada anggota yang dapat menaikkan atau menurunkan perannya sendiri via endpoint ubah role; perubahan `OWNER` hanya boleh dilakukan melalui mekanisme transfer kepemilikan.
+   - `OWNER` terakhir tidak dapat dihapus atau keluar dari workspace sebelum kepemilikan ditransfer ke anggota lain.
+   - Akses lintas workspace ditolak dengan `403 Forbidden`, sedangkan referensi UUID anggota dari workspace lain pada URL workspace yang valid ditolak dengan `404 Not Found`.
+
+3. **Perilaku Transfer Kepemilikan (`POST /api/workspaces/{workspace}/transfer-ownership`)**:
+   - Hanya `OWNER` aktif yang dapat menginisiasi transfer.
+   - Pengguna tujuan harus sudah berstatus anggota aktif pada workspace yang sama (ditolak `422` jika bukan anggota atau jika menunjuk diri sendiri).
+   - Berjalan secara atomik di dalam `DB::transaction` dengan `lockForUpdate()`: peran `OWNER` lama diturunkan menjadi `ADMIN` terlebih dahulu, peran anggota tujuan dinaikkan menjadi `OWNER`, `workspaces.owner_id` diperbarui, jumlah `OWNER` diverifikasi tepat `1`, dan aktivitas dicatat pada log audit terstruktur (`workspace.ownership_transferred`).
+
 ### Prinsip Isolasi Data Berlapis
 1. **Identitas Resource Berbasis UUID**
    - Seluruh tabel utama (`users`, `workspaces`, `workspace_members`, dan tabel akuntansi mendatang) menggunakan `UUID` sebagai primary key untuk mencegah enumerasi ID berurutan (*IDOR*).
 2. **Otorisasi Berlapis (Middleware + Policies + Gates)**
    - Setiap request terautentikasi harus melewati pemeriksaan keanggotaan workspace (`EnsureWorkspaceContext` / `Workspace::forMember`).
-   - **Laravel Policies & Gates** (`WorkspacePolicy`) memverifikasi izin aksi pada workspace (anggota dapat melihat detail; hanya pemilik yang dapat mengubah/menghapus pada fase ini).
+   - **Laravel Policies & Gates** (`WorkspacePolicy` dan `WorkspaceMemberPolicy`) memverifikasi izin aksi pada workspace dan anggota berdasarkan peran aktif pengguna pada workspace terkait.
 3. **Strict Workspace Scoping di Eloquent**
    - Setiap query pada data keuangan wajib memfilter `workspace_id` secara eksplisit melalui scope/repository yang terikat ke workspace aktif.
    - Validasi Form Request dan Accounting Engine wajib memastikan seluruh akun (`account_id`) yang direferensikan dalam satu transaksi/jurnal berasal dari `workspace_id` yang sama.
