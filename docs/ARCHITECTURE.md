@@ -374,3 +374,37 @@ Seluruh endpoint dilindungi `auth:sanctum` dan scoped terhadap `{workspace}` den
   - Penghapusan selalu dijalankan dalam `DB::transaction` dengan `lockForUpdate()`, tanpa `CASCADE` terhadap data akuntansi (`Account` menggunakan `ON DELETE RESTRICT`).
   - `MasterDataUsageChecker` menyediakan titik pemeriksaan terpusat sebelum penghapusan; bila record telah direferensikan oleh transaksi keuangan pada phase mendatang, penghapusan ditolak (`422`) dengan rekomendasi menonaktifkan status (`is_active = false`).
   - Saat modul transaksi dibangun, masing-masing model (`CashBankAccount`, `RelatedParty`, `PaymentMethod`) akan menambahkan relasi `transactions(): HasMany` serta foreign key `ON DELETE RESTRICT` pada tabel transaksi.
+
+---
+
+## 12. Antarmuka Frontend Master Data (`apps/web`, Phase 5C)
+
+### 1. Navigasi Master Data (`apps/web/lib/navigation.ts`)
+Menu **Master Data** pada sidebar (`SidebarNav`) terhubung ke lima submenu khusus:
+- **Daftar Akun (COA)** → `/master-data/accounts`
+- **Kategori** → `/master-data/categories`
+- **Kas & Bank** → `/master-data/cash-bank`
+- **Pihak Terkait** → `/master-data/parties`
+- **Metode Pembayaran** → `/master-data/payment-methods`
+
+Halaman indeks `/master-data` menyajikan ringkasan dan tautan langsung ke kelima modul di atas.
+
+### 2. Struktur Halaman & Komponen Master Data
+Seluruh halaman berada di dalam grup terproteksi `app/(app)/master-data/*` menggunakan `MasterDataPageShell` dan komponen reusable di `components/master-data/`:
+- `MasterDataPageShell` — Menyajikan header halaman, breadcrumb, status workspace aktif, serta indikator peran/mode baca-saja.
+- `MasterDataTable` (membungkus `DataTableShell` Phase 2) — Menyajikan toolbar pencarian, filter, skeleton loading, state error beserta tombol coba lagi, empty state, dan paginasi berbahasa Indonesia.
+- `MasterDataFilters`, `MasterDataFormDialog`, `StatusBadge`, dan `ConfirmDeleteDialog`.
+- **Daftar Akun (`/master-data/accounts`)**: Mendukung tampilan tabel berpaginasi maupun tampilan pohon hierarki (`?tree=true`), pengisian otomatis `normal_balance` berdasarkan `account_type`, pencegahan pemilihan diri sendiri/turunan sebagai `parent_id`, status `Akun Sistem` baca-saja, serta aksi aktivasi/nonaktivasi.
+- **Kategori (`/master-data/categories`)**: Mendukung tampilan daftar dan hierarki, penyaringan `parent_id` bertipe sama dan `linked_coa_id` kompatibel (`INCOME` ↔ `INCOME`, `EXPENSE` ↔ `EXPENSE`), serta reset otomatis pilihan tidak kompatibel saat jenis kategori diubah.
+- **Kas & Bank (`/master-data/cash-bank`)**: Hanya mengizinkan tautan ke akun COA bertipe `ASSET`, menampilkan nomor rekening tersamar dari API tanpa pernah mengisi ulang input dengan nilai masking, serta menampilkan pemberitahuan bahwa saldo diturunkan dari jurnal akuntansi pada phase mendatang (tanpa input saldo manual).
+- **Pihak Terkait (`/master-data/parties`)**: CRUD dan detail untuk tipe `CUSTOMER`, `SUPPLIER`, `EMPLOYEE`, dan `OTHER` dengan validasi email opsional.
+- **Metode Pembayaran (`/master-data/payment-methods`)**: CRUD dan detail untuk tipe `CASH`, `BANK_TRANSFER`, `DEBIT_CARD`, `CREDIT_CARD`, `E_WALLET`, dan `OTHER`, dengan pengingat keamanan agar tidak menyimpan nomor kartu, PIN, CVV, maupun kata sandi pembayaran.
+
+### 3. Integrasi API & Isolasi Workspace di Frontend
+- Seluruh pemanggilan API terpusat di `apps/web/lib/api-client.ts` dengan tipe request/response pada `apps/web/types/master-data.ts` dan pemetaan label di `apps/web/lib/master-data.ts`.
+- Hook `useWorkspaceQuery` (`apps/web/hooks/use-workspace-resource.ts`) mengosongkan data seketika setiap kali `currentWorkspace?.id` atau `workspaceVersion` berubah, membatalkan request sebelumnya dengan `AbortController`, menyegarkan status auth saat respons `401`, dan menampilkan pesan error berbahasa Indonesia saat gagal/ditolak (`403` / `422`).
+- Setelah operasi create, update, atau delete berhasil, hook memicu `refetch()` dan menampilkan notifikasi toast (`sonner`).
+
+### 4. Perilaku UI Berbasis Peran (RBAC)
+- Fungsi `canActorManageMasterData(role)` pada `apps/web/lib/roles.ts` mengizinkan aksi **Tambah**, **Ubah**, **Aktifkan/Nonaktifkan**, dan **Hapus** hanya untuk `OWNER` dan `ADMIN`.
+- Untuk `MEMBER` dan `VIEWER`, kontrol mutasi disembunyikan dan indikator **Mode Baca-Saja** ditampilkan; hanya aksi **Lihat Detail** dan pencarian/filter yang tersedia, sementara backend Laravel tetap menjadi otoritas otorisasi final.

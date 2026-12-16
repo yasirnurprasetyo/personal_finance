@@ -8,6 +8,28 @@ import type {
 } from "@/types/auth";
 import type { ApiHealthResponse } from "@/types/health";
 import type {
+  AccountListResponse,
+  AccountPayload,
+  AccountResponse,
+  CashBankListResponse,
+  CashBankPayload,
+  CashBankResponse,
+  CategoryListResponse,
+  CategoryPayload,
+  CategoryResponse,
+  ListAccountsParams,
+  ListCashBankParams,
+  ListCategoriesParams,
+  ListPaymentMethodsParams,
+  ListRelatedPartiesParams,
+  PaymentMethodListResponse,
+  PaymentMethodPayload,
+  PaymentMethodResponse,
+  RelatedPartyListResponse,
+  RelatedPartyPayload,
+  RelatedPartyResponse,
+} from "@/types/master-data";
+import type {
   CreateWorkspacePayload,
   CurrentWorkspaceResponse,
   TransferOwnershipPayload,
@@ -307,6 +329,431 @@ export async function transferWorkspaceOwnershipRequest(
     {
       method: "POST",
       body: payload,
+      requiresCsrf: true,
+      workspaceId,
+    },
+  );
+}
+
+function buildQueryString(
+  params: Record<string, string | number | boolean | null | undefined>,
+): string {
+  const searchParams = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value === undefined || value === null || value === "") {
+      return;
+    }
+    searchParams.set(key, String(value));
+  });
+  const query = searchParams.toString();
+  return query ? `?${query}` : "";
+}
+
+// --- Phase 5A: Chart of Accounts (COA) ---
+
+export async function listAccountsRequest(
+  workspaceId: string,
+  params: ListAccountsParams = {},
+  signal?: AbortSignal,
+): Promise<AccountListResponse> {
+  const query = buildQueryString({
+    search: params.search,
+    account_type: params.account_type,
+    is_active: params.is_active,
+    parent_id: params.parent_id,
+    root_only: params.root_only,
+    tree: params.tree,
+    page: params.page,
+    per_page: params.per_page,
+  });
+
+  return apiRequest<AccountListResponse>(
+    `/api/workspaces/${workspaceId}/accounts${query}`,
+    {
+      workspaceId,
+      signal,
+    },
+  );
+}
+
+export async function getAccountRequest(
+  workspaceId: string,
+  accountId: string,
+): Promise<AccountResponse> {
+  return apiRequest<AccountResponse>(
+    `/api/workspaces/${workspaceId}/accounts/${accountId}`,
+    {
+      workspaceId,
+    },
+  );
+}
+
+export async function createAccountRequest(
+  workspaceId: string,
+  payload: AccountPayload,
+): Promise<AccountResponse> {
+  return apiRequest<AccountResponse>(
+    `/api/workspaces/${workspaceId}/accounts`,
+    {
+      method: "POST",
+      body: payload,
+      requiresCsrf: true,
+      workspaceId,
+    },
+  );
+}
+
+export async function updateAccountRequest(
+  workspaceId: string,
+  accountId: string,
+  payload: Partial<AccountPayload>,
+): Promise<AccountResponse> {
+  return apiRequest<AccountResponse>(
+    `/api/workspaces/${workspaceId}/accounts/${accountId}`,
+    {
+      method: "PUT",
+      body: payload,
+      requiresCsrf: true,
+      workspaceId,
+    },
+  );
+}
+
+export async function deleteAccountRequest(
+  workspaceId: string,
+  accountId: string,
+): Promise<{ message: string }> {
+  return apiRequest<{ message: string }>(
+    `/api/workspaces/${workspaceId}/accounts/${accountId}`,
+    {
+      method: "DELETE",
+      requiresCsrf: true,
+      workspaceId,
+    },
+  );
+}
+
+// --- Phase 5A: Categories ---
+
+export async function listCategoriesRequest(
+  workspaceId: string,
+  params: ListCategoriesParams = {},
+  signal?: AbortSignal,
+): Promise<CategoryListResponse> {
+  const query = buildQueryString({
+    search: params.search,
+    type: params.type,
+    is_active: params.is_active,
+    parent_id: params.parent_id,
+    root_only: params.root_only,
+    tree: params.tree,
+    page: params.page,
+    per_page: params.per_page,
+  });
+
+  return apiRequest<CategoryListResponse>(
+    `/api/workspaces/${workspaceId}/categories${query}`,
+    {
+      workspaceId,
+      signal,
+    },
+  );
+}
+
+export async function getCategoryRequest(
+  workspaceId: string,
+  categoryId: string,
+): Promise<CategoryResponse> {
+  return apiRequest<CategoryResponse>(
+    `/api/workspaces/${workspaceId}/categories/${categoryId}`,
+    {
+      workspaceId,
+    },
+  );
+}
+
+export async function createCategoryRequest(
+  workspaceId: string,
+  payload: CategoryPayload,
+): Promise<CategoryResponse> {
+  return apiRequest<CategoryResponse>(
+    `/api/workspaces/${workspaceId}/categories`,
+    {
+      method: "POST",
+      body: payload,
+      requiresCsrf: true,
+      workspaceId,
+    },
+  );
+}
+
+export async function updateCategoryRequest(
+  workspaceId: string,
+  categoryId: string,
+  payload: Partial<CategoryPayload>,
+): Promise<CategoryResponse> {
+  return apiRequest<CategoryResponse>(
+    `/api/workspaces/${workspaceId}/categories/${categoryId}`,
+    {
+      method: "PUT",
+      body: payload,
+      requiresCsrf: true,
+      workspaceId,
+    },
+  );
+}
+
+export async function deleteCategoryRequest(
+  workspaceId: string,
+  categoryId: string,
+): Promise<{ message: string }> {
+  return apiRequest<{ message: string }>(
+    `/api/workspaces/${workspaceId}/categories/${categoryId}`,
+    {
+      method: "DELETE",
+      requiresCsrf: true,
+      workspaceId,
+    },
+  );
+}
+
+// --- Phase 5B: Cash & Bank ---
+
+export async function listCashBankAccountsRequest(
+  workspaceId: string,
+  params: ListCashBankParams = {},
+  signal?: AbortSignal,
+): Promise<CashBankListResponse> {
+  const query = buildQueryString({
+    search: params.search,
+    account_type: params.account_type,
+    is_active: params.is_active,
+    page: params.page,
+    per_page: params.per_page,
+  });
+
+  return apiRequest<CashBankListResponse>(
+    `/api/workspaces/${workspaceId}/cash-bank${query}`,
+    {
+      workspaceId,
+      signal,
+    },
+  );
+}
+
+export async function getCashBankAccountRequest(
+  workspaceId: string,
+  accountId: string,
+): Promise<CashBankResponse> {
+  return apiRequest<CashBankResponse>(
+    `/api/workspaces/${workspaceId}/cash-bank/${accountId}`,
+    {
+      workspaceId,
+    },
+  );
+}
+
+export async function createCashBankAccountRequest(
+  workspaceId: string,
+  payload: CashBankPayload,
+): Promise<CashBankResponse> {
+  return apiRequest<CashBankResponse>(
+    `/api/workspaces/${workspaceId}/cash-bank`,
+    {
+      method: "POST",
+      body: payload,
+      requiresCsrf: true,
+      workspaceId,
+    },
+  );
+}
+
+export async function updateCashBankAccountRequest(
+  workspaceId: string,
+  accountId: string,
+  payload: Partial<CashBankPayload>,
+): Promise<CashBankResponse> {
+  return apiRequest<CashBankResponse>(
+    `/api/workspaces/${workspaceId}/cash-bank/${accountId}`,
+    {
+      method: "PUT",
+      body: payload,
+      requiresCsrf: true,
+      workspaceId,
+    },
+  );
+}
+
+export async function deleteCashBankAccountRequest(
+  workspaceId: string,
+  accountId: string,
+): Promise<{ message: string }> {
+  return apiRequest<{ message: string }>(
+    `/api/workspaces/${workspaceId}/cash-bank/${accountId}`,
+    {
+      method: "DELETE",
+      requiresCsrf: true,
+      workspaceId,
+    },
+  );
+}
+
+// --- Phase 5B: Related Parties ---
+
+export async function listRelatedPartiesRequest(
+  workspaceId: string,
+  params: ListRelatedPartiesParams = {},
+  signal?: AbortSignal,
+): Promise<RelatedPartyListResponse> {
+  const query = buildQueryString({
+    search: params.search,
+    party_type: params.party_type,
+    is_active: params.is_active,
+    page: params.page,
+    per_page: params.per_page,
+  });
+
+  return apiRequest<RelatedPartyListResponse>(
+    `/api/workspaces/${workspaceId}/parties${query}`,
+    {
+      workspaceId,
+      signal,
+    },
+  );
+}
+
+export async function getRelatedPartyRequest(
+  workspaceId: string,
+  partyId: string,
+): Promise<RelatedPartyResponse> {
+  return apiRequest<RelatedPartyResponse>(
+    `/api/workspaces/${workspaceId}/parties/${partyId}`,
+    {
+      workspaceId,
+    },
+  );
+}
+
+export async function createRelatedPartyRequest(
+  workspaceId: string,
+  payload: RelatedPartyPayload,
+): Promise<RelatedPartyResponse> {
+  return apiRequest<RelatedPartyResponse>(
+    `/api/workspaces/${workspaceId}/parties`,
+    {
+      method: "POST",
+      body: payload,
+      requiresCsrf: true,
+      workspaceId,
+    },
+  );
+}
+
+export async function updateRelatedPartyRequest(
+  workspaceId: string,
+  partyId: string,
+  payload: Partial<RelatedPartyPayload>,
+): Promise<RelatedPartyResponse> {
+  return apiRequest<RelatedPartyResponse>(
+    `/api/workspaces/${workspaceId}/parties/${partyId}`,
+    {
+      method: "PUT",
+      body: payload,
+      requiresCsrf: true,
+      workspaceId,
+    },
+  );
+}
+
+export async function deleteRelatedPartyRequest(
+  workspaceId: string,
+  partyId: string,
+): Promise<{ message: string }> {
+  return apiRequest<{ message: string }>(
+    `/api/workspaces/${workspaceId}/parties/${partyId}`,
+    {
+      method: "DELETE",
+      requiresCsrf: true,
+      workspaceId,
+    },
+  );
+}
+
+// --- Phase 5B: Payment Methods ---
+
+export async function listPaymentMethodsRequest(
+  workspaceId: string,
+  params: ListPaymentMethodsParams = {},
+  signal?: AbortSignal,
+): Promise<PaymentMethodListResponse> {
+  const query = buildQueryString({
+    search: params.search,
+    method_type: params.method_type,
+    is_active: params.is_active,
+    page: params.page,
+    per_page: params.per_page,
+  });
+
+  return apiRequest<PaymentMethodListResponse>(
+    `/api/workspaces/${workspaceId}/payment-methods${query}`,
+    {
+      workspaceId,
+      signal,
+    },
+  );
+}
+
+export async function getPaymentMethodRequest(
+  workspaceId: string,
+  methodId: string,
+): Promise<PaymentMethodResponse> {
+  return apiRequest<PaymentMethodResponse>(
+    `/api/workspaces/${workspaceId}/payment-methods/${methodId}`,
+    {
+      workspaceId,
+    },
+  );
+}
+
+export async function createPaymentMethodRequest(
+  workspaceId: string,
+  payload: PaymentMethodPayload,
+): Promise<PaymentMethodResponse> {
+  return apiRequest<PaymentMethodResponse>(
+    `/api/workspaces/${workspaceId}/payment-methods`,
+    {
+      method: "POST",
+      body: payload,
+      requiresCsrf: true,
+      workspaceId,
+    },
+  );
+}
+
+export async function updatePaymentMethodRequest(
+  workspaceId: string,
+  methodId: string,
+  payload: Partial<PaymentMethodPayload>,
+): Promise<PaymentMethodResponse> {
+  return apiRequest<PaymentMethodResponse>(
+    `/api/workspaces/${workspaceId}/payment-methods/${methodId}`,
+    {
+      method: "PUT",
+      body: payload,
+      requiresCsrf: true,
+      workspaceId,
+    },
+  );
+}
+
+export async function deletePaymentMethodRequest(
+  workspaceId: string,
+  methodId: string,
+): Promise<{ message: string }> {
+  return apiRequest<{ message: string }>(
+    `/api/workspaces/${workspaceId}/payment-methods/${methodId}`,
+    {
+      method: "DELETE",
       requiresCsrf: true,
       workspaceId,
     },

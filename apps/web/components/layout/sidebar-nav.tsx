@@ -154,18 +154,28 @@ export function SidebarNav({
                     </div>
 
                     {hasChildren && isSubmenuOpen ? (
-                      <ul className="mt-1 space-y-0.5 border-l border-border pl-4 ml-4">
-                        {item.children?.map((subItem) => (
-                          <li key={subItem.href}>
-                            <Link
-                              href={subItem.href}
-                              onClick={onNavigate}
-                              className="block rounded-md px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                            >
-                              {subItem.label}
-                            </Link>
-                          </li>
-                        ))}
+                      <ul className="ml-4 mt-1 space-y-0.5 border-l border-border pl-4">
+                        {item.children?.map((subItem) => {
+                          const subActive =
+                            pathname === subItem.href ||
+                            pathname.startsWith(`${subItem.href}/`);
+                          return (
+                            <li key={subItem.href}>
+                              <Link
+                                href={subItem.href}
+                                onClick={onNavigate}
+                                className={cn(
+                                  "block rounded-md px-2.5 py-1.5 text-xs transition-colors",
+                                  subActive
+                                    ? "bg-primary/10 font-medium text-primary"
+                                    : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                                )}
+                              >
+                                {subItem.label}
+                              </Link>
+                            </li>
+                          );
+                        })}
                       </ul>
                     ) : null}
                   </li>

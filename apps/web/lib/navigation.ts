@@ -66,10 +66,14 @@ export const navigationGroups: NavGroup[] = [
         label: "Master Data",
         href: "/master-data",
         icon: Database,
-        description: "Pengelolaan Bagan Akun (Chart of Accounts) dan data referensi workspace.",
+        description:
+          "Pengelolaan Daftar Akun (COA), Kategori, Kas & Bank, Pihak Terkait, dan Metode Pembayaran per workspace.",
         children: [
-          { label: "Bagan Akun (CoA)", href: "/master-data?bagian=coa" },
-          { label: "Kategori & Referensi", href: "/master-data?bagian=referensi" },
+          { label: "Daftar Akun (COA)", href: "/master-data/accounts" },
+          { label: "Kategori", href: "/master-data/categories" },
+          { label: "Kas & Bank", href: "/master-data/cash-bank" },
+          { label: "Pihak Terkait", href: "/master-data/parties" },
+          { label: "Metode Pembayaran", href: "/master-data/payment-methods" },
         ],
       },
       {

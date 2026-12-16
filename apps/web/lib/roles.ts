@@ -161,6 +161,20 @@ export const ROLE_PERMISSION_MATRIX: RolePermissionRow[] = [
     VIEWER: false,
   },
   {
+    capability: "Mengelola Master Data (COA, Kategori, Kas & Bank, dll.)",
+    OWNER: true,
+    ADMIN: true,
+    MEMBER: false,
+    VIEWER: false,
+  },
+  {
+    capability: "Melihat Master Data (mode baca-saja)",
+    OWNER: true,
+    ADMIN: true,
+    MEMBER: true,
+    VIEWER: true,
+  },
+  {
     capability: "Mencatat & mengelola data keuangan (modul mendatang)",
     OWNER: true,
     ADMIN: true,
@@ -181,6 +195,12 @@ export function getWorkspaceRoleLabel(role: WorkspaceRole): string {
 }
 
 export function canActorViewMembers(role: WorkspaceRole | null | undefined): boolean {
+  return role === "OWNER" || role === "ADMIN";
+}
+
+export function canActorManageMasterData(
+  role: WorkspaceRole | null | undefined,
+): boolean {
   return role === "OWNER" || role === "ADMIN";
 }
 
