@@ -27,17 +27,19 @@ return new class extends Migration
             $table->boolean('is_system')->default(false);
             $table->timestamps();
 
-            $table->foreign('parent_id')
-                ->references('id')
-                ->on('accounts')
-                ->restrictOnDelete();
-
             $table->unique(['workspace_id', 'code']);
             $table->index('workspace_id');
             $table->index(['workspace_id', 'account_type']);
             $table->index(['workspace_id', 'is_active']);
             $table->index(['workspace_id', 'parent_id']);
             $table->index('parent_id');
+        });
+
+        Schema::table('accounts', function (Blueprint $table) {
+            $table->foreign('parent_id')
+                ->references('id')
+                ->on('accounts')
+                ->restrictOnDelete();
         });
 
         if (DB::getDriverName() === 'pgsql') {

@@ -25,11 +25,6 @@ return new class extends Migration
             $table->boolean('is_active')->default(true);
             $table->timestamps();
 
-            $table->foreign('parent_id')
-                ->references('id')
-                ->on('categories')
-                ->restrictOnDelete();
-
             $table->foreign('linked_coa_id')
                 ->references('id')
                 ->on('accounts')
@@ -42,6 +37,13 @@ return new class extends Migration
             $table->index(['workspace_id', 'parent_id']);
             $table->index('parent_id');
             $table->index('linked_coa_id');
+        });
+
+        Schema::table('categories', function (Blueprint $table) {
+            $table->foreign('parent_id')
+                ->references('id')
+                ->on('categories')
+                ->restrictOnDelete();
         });
 
         if (DB::getDriverName() === 'pgsql') {
