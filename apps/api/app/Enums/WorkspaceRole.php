@@ -66,6 +66,19 @@ enum WorkspaceRole: string
         return true;
     }
 
+    public function canManageMasterData(): bool
+    {
+        return match ($this) {
+            self::OWNER, self::ADMIN => true,
+            self::MEMBER, self::VIEWER => false,
+        };
+    }
+
+    public function canReadMasterData(): bool
+    {
+        return true;
+    }
+
     /**
      * Validasi apakah peran aktor berhak mengubah peran anggota target menjadi $newRole.
      */

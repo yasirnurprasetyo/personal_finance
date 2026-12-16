@@ -59,4 +59,14 @@ class WorkspacePolicy
     {
         return $workspace->roleFor($user)?->canReadFinancialRecords() ?? false;
     }
+
+    public function manageMasterData(User $user, Workspace $workspace): bool
+    {
+        return $workspace->roleFor($user)?->canManageMasterData() ?? false;
+    }
+
+    public function readMasterData(User $user, Workspace $workspace): bool
+    {
+        return $workspace->roleFor($user)?->canReadMasterData() ?? false;
+    }
 }

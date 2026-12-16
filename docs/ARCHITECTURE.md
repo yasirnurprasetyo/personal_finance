@@ -225,3 +225,77 @@ PostgreSQL dipilih sebagai basis data utama dengan standar ketat untuk sistem pe
 - **Cache & Queue**: **Redis** digunakan bila dibutuhkan untuk session store, cache laporan/konfigurasi, rate limiting, serta antrean job asinkron (misalnya ekspor laporan atau notifikasi).
 - **Object Storage**: **S3-compatible storage** digunakan bila dibutuhkan untuk penyimpanan bukti transaksi/lampiran secara terpisah dari filesystem kontainer aplikasi.
 - **Database Backup**: Mekanisme *automated database backup* PostgreSQL secara terjadwal dengan retensi terkelola dan verifikasi pemulihan.
+
+---
+
+## 10. Fondasi Master Data: Chart of Accounts & Categories (Phase 5A)
+
+### 1. Struktur Chart of Accounts (`accounts`)
+Setiap workspace memiliki bagan akun terisolasi (`accounts`) tanpa daftar CoA baku yang dipaksakan (*non-hardcoded*), dengan struktur kolom:
+- `id` (`UUID`, primary key)
+- `workspace_id` (`UUID`, foreign key ke `workspaces.id`, `ON DELETE CASCADE`)
+- `code` (`VARCHAR(50)`, wajib, unik per workspace via `UNIQUE (workspace_id, code)`)
+- `name` (`VARCHAR(150)`, wajib)
+- `account_type` (`VARCHAR(20)`, wajib: `ASSET`, `LIABILITY`, `EQUITY`, `INCOME`, `EXPENSE`)
+- `normal_balance` (`VARCHAR(10)`, wajib: `DEBIT`, `CREDIT`)
+- `parent_id` (`UUID`, nullable, self-referential foreign key ke `accounts.id`, `ON DELETE RESTRICT`)
+- `description` (`TEXT`, nullable)
+- `is_active` (`BOOLEAN`, default `true`)
+- `is_system` (`BOOLEAN`, default `false`, terlindungi dari penghapusan dan tidak dapat dimodifikasi oleh client)
+- `created_at`, `updated_at`
+
+#### Pemetaan Tipe Akun & Saldo Normal
+| `account_type` | Label | `normal_balance` Wajib |
+| :--- | :--- | :--- |
+| `ASSET` | Aset | `DEBIT` |
+| `EXPENSE` | Beban | `DEBIT` |
+| `LIABILITY` | Liabilitas | `CREDIT` |
+| `EQUITY` | Ekuitas | `CREDIT` |
+| `INCOME` | Pendapatan | `CREDIT` |
+
+Backend (`AccountService` dan `CHECK` constraint PostgreSQL) memvalidasi bahwa pasangan `account_type` dan `normal_balance` selalu konsisten baik saat pembuatan maupun pembaruan.
+
+### 2. Struktur Categories (`categories`)
+Kategori (`categories`) merupakan data klasifikasi transaksi (bukan entri jurnal) yang terikat pada workspace:
+- `id` (`UUID`, primary key)
+- `workspace_id` (`UUID`, foreign key ke `workspaces.id`, `ON DELETE CASCADE`)
+- `name` (`VARCHAR(120)`, wajib, unik per `(workspace_id, type)`)
+- `type` (`VARCHAR(20)`, wajib: `INCOME`, `EXPENSE`)
+- `parent_id` (`UUID`, nullable, self-referential foreign key ke `categories.id`, `ON DELETE RESTRICT`)
+- `linked_coa_id` (`UUID`, nullable, foreign key ke `accounts.id`, `ON DELETE RESTRICT`)
+- `description` (`TEXT`, nullable)
+- `is_active` (`BOOLEAN`, default `true`)
+- `created_at`, `updated_at`
+
+#### Kompatibilitas Kategori ke CoA
+- Kategori bertipe `INCOME` hanya dapat ditautkan (`linked_coa_id`) ke akun CoA dalam workspace yang sama dengan `account_type = INCOME`.
+- Kategori bertipe `EXPENSE` hanya dapat ditautkan (`linked_coa_id`) ke akun CoA dalam workspace yang sama dengan `account_type = EXPENSE`.
+- Kategori induk (`parent_id`) harus berasal dari workspace yang sama dan memiliki `type` yang sama.
+
+### 3. Endpoint API Master Data (`apps/api/routes/api.php`)
+Seluruh endpoint dilindungi `auth:sanctum` dan scoped terhadap `{workspace}`:
+
+#### Chart of Accounts (`/api/workspaces/{workspace}/accounts`)
+- `GET /api/workspaces/{workspace}/accounts` — Daftar CoA (mendukung `search` kode/nama, `account_type`, `is_active`, `parent_id`, `root_only`, `tree`, `per_page`, `page`).
+- `POST /api/workspaces/{workspace}/accounts` — Buat akun baru.
+- `GET /api/workspaces/{workspace}/accounts/{account}` — Detail akun beserta relasi `parent` dan `children`.
+- `PUT /api/workspaces/{workspace}/accounts/{account}` — Perbarui akun.
+- `DELETE /api/workspaces/{workspace}/accounts/{account}` — Hapus akun.
+
+#### Categories (`/api/workspaces/{workspace}/categories`)
+- `GET /api/workspaces/{workspace}/categories` — Daftar kategori (mendukung `search` nama, `type`, `is_active`, `parent_id`, `root_only`, `tree`, `per_page`, `page`).
+- `POST /api/workspaces/{workspace}/categories` — Buat kategori baru.
+- `GET /api/workspaces/{workspace}/categories/{category}` — Detail kategori beserta relasi `parent`, `linked_coa`, dan `children`.
+- `PUT /api/workspaces/{workspace}/categories/{category}` — Perbarui kategori.
+- `DELETE /api/workspaces/{workspace}/categories/{category}` — Hapus kategori.
+
+### 4. Aturan Validasi & Otorisasi
+- **Otorisasi RBAC (`AccountPolicy`, `CategoryPolicy`, `WorkspacePolicy`, `WorkspaceRole`)**:
+  - `OWNER` dan `ADMIN` memiliki izin penuh mengelola master data (`canManageMasterData`).
+  - `MEMBER` dan `VIEWER` hanya memiliki izin baca (`canReadMasterData`); permintaan `POST`, `PUT`, dan `DELETE` ditolak dengan `403 Forbidden`.
+  - Non-anggota workspace ditolak dengan `403 Forbidden`; referensi UUID akun/kategori dari workspace lain pada URL workspace yang valid ditolak dengan `404 Not Found`.
+- **Validasi Integritas & Hierarki (`422 Unprocessable Entity`)**:
+  - Penolakan duplikasi `code` akun per workspace (case-insensitive) dan duplikasi `name` kategori per `(workspace_id, type)` (case-insensitive).
+  - Penolakan `account_type`, `normal_balance`, atau `type` kategori di luar enum serta ketidakcocokan `account_type` ↔ `normal_balance`.
+  - Penolakan `parent_id` yang menunjuk diri sendiri, berasal dari workspace berbeda, berbeda tipe (khusus kategori), atau menimbulkan siklus (*circular hierarchy*).
+  - Penolakan penghapusan akun sistem (`is_system = true`), akun yang masih memiliki sub-akun atau ditautkan ke kategori, serta kategori yang masih memiliki sub-kategori.

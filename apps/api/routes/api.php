@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\WorkspaceController;
 use App\Http\Controllers\Api\WorkspaceMemberController;
 use Illuminate\Http\JsonResponse;
@@ -55,6 +57,28 @@ Route::middleware('auth:sanctum')->group(function (): void {
         ->whereUuid(['workspace', 'member']);
     Route::post('/workspaces/{workspace}/transfer-ownership', [WorkspaceMemberController::class, 'transferOwnership'])
         ->whereUuid('workspace');
+
+    Route::get('/workspaces/{workspace}/accounts', [AccountController::class, 'index'])
+        ->whereUuid('workspace');
+    Route::post('/workspaces/{workspace}/accounts', [AccountController::class, 'store'])
+        ->whereUuid('workspace');
+    Route::get('/workspaces/{workspace}/accounts/{account}', [AccountController::class, 'show'])
+        ->whereUuid(['workspace', 'account']);
+    Route::put('/workspaces/{workspace}/accounts/{account}', [AccountController::class, 'update'])
+        ->whereUuid(['workspace', 'account']);
+    Route::delete('/workspaces/{workspace}/accounts/{account}', [AccountController::class, 'destroy'])
+        ->whereUuid(['workspace', 'account']);
+
+    Route::get('/workspaces/{workspace}/categories', [CategoryController::class, 'index'])
+        ->whereUuid('workspace');
+    Route::post('/workspaces/{workspace}/categories', [CategoryController::class, 'store'])
+        ->whereUuid('workspace');
+    Route::get('/workspaces/{workspace}/categories/{category}', [CategoryController::class, 'show'])
+        ->whereUuid(['workspace', 'category']);
+    Route::put('/workspaces/{workspace}/categories/{category}', [CategoryController::class, 'update'])
+        ->whereUuid(['workspace', 'category']);
+    Route::delete('/workspaces/{workspace}/categories/{category}', [CategoryController::class, 'destroy'])
+        ->whereUuid(['workspace', 'category']);
 });
 
 Route::prefix('v1')->group(function (): void {
