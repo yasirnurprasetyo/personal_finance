@@ -71,6 +71,30 @@ class Workspace extends Model
     }
 
     /**
+     * @return HasMany<CashBankAccount, $this>
+     */
+    public function cashBankAccounts(): HasMany
+    {
+        return $this->hasMany(CashBankAccount::class);
+    }
+
+    /**
+     * @return HasMany<RelatedParty, $this>
+     */
+    public function relatedParties(): HasMany
+    {
+        return $this->hasMany(RelatedParty::class);
+    }
+
+    /**
+     * @return HasMany<PaymentMethod, $this>
+     */
+    public function paymentMethods(): HasMany
+    {
+        return $this->hasMany(PaymentMethod::class);
+    }
+
+    /**
      * Batasi query workspace hanya pada workspace yang diikuti user.
      *
      * @param  Builder<Workspace>  $query

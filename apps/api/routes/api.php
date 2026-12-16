@@ -2,7 +2,10 @@
 
 use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\CashBankAccountController;
 use App\Http\Controllers\Api\CategoryController;
+use App\Http\Controllers\Api\PaymentMethodController;
+use App\Http\Controllers\Api\RelatedPartyController;
 use App\Http\Controllers\Api\WorkspaceController;
 use App\Http\Controllers\Api\WorkspaceMemberController;
 use Illuminate\Http\JsonResponse;
@@ -79,6 +82,39 @@ Route::middleware('auth:sanctum')->group(function (): void {
         ->whereUuid(['workspace', 'category']);
     Route::delete('/workspaces/{workspace}/categories/{category}', [CategoryController::class, 'destroy'])
         ->whereUuid(['workspace', 'category']);
+
+    Route::get('/workspaces/{workspace}/cash-bank', [CashBankAccountController::class, 'index'])
+        ->whereUuid('workspace');
+    Route::post('/workspaces/{workspace}/cash-bank', [CashBankAccountController::class, 'store'])
+        ->whereUuid('workspace');
+    Route::get('/workspaces/{workspace}/cash-bank/{account}', [CashBankAccountController::class, 'show'])
+        ->whereUuid(['workspace', 'account']);
+    Route::put('/workspaces/{workspace}/cash-bank/{account}', [CashBankAccountController::class, 'update'])
+        ->whereUuid(['workspace', 'account']);
+    Route::delete('/workspaces/{workspace}/cash-bank/{account}', [CashBankAccountController::class, 'destroy'])
+        ->whereUuid(['workspace', 'account']);
+
+    Route::get('/workspaces/{workspace}/parties', [RelatedPartyController::class, 'index'])
+        ->whereUuid('workspace');
+    Route::post('/workspaces/{workspace}/parties', [RelatedPartyController::class, 'store'])
+        ->whereUuid('workspace');
+    Route::get('/workspaces/{workspace}/parties/{party}', [RelatedPartyController::class, 'show'])
+        ->whereUuid(['workspace', 'party']);
+    Route::put('/workspaces/{workspace}/parties/{party}', [RelatedPartyController::class, 'update'])
+        ->whereUuid(['workspace', 'party']);
+    Route::delete('/workspaces/{workspace}/parties/{party}', [RelatedPartyController::class, 'destroy'])
+        ->whereUuid(['workspace', 'party']);
+
+    Route::get('/workspaces/{workspace}/payment-methods', [PaymentMethodController::class, 'index'])
+        ->whereUuid('workspace');
+    Route::post('/workspaces/{workspace}/payment-methods', [PaymentMethodController::class, 'store'])
+        ->whereUuid('workspace');
+    Route::get('/workspaces/{workspace}/payment-methods/{method}', [PaymentMethodController::class, 'show'])
+        ->whereUuid(['workspace', 'method']);
+    Route::put('/workspaces/{workspace}/payment-methods/{method}', [PaymentMethodController::class, 'update'])
+        ->whereUuid(['workspace', 'method']);
+    Route::delete('/workspaces/{workspace}/payment-methods/{method}', [PaymentMethodController::class, 'destroy'])
+        ->whereUuid(['workspace', 'method']);
 });
 
 Route::prefix('v1')->group(function (): void {

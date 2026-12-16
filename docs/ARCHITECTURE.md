@@ -299,3 +299,78 @@ Seluruh endpoint dilindungi `auth:sanctum` dan scoped terhadap `{workspace}`:
   - Penolakan `account_type`, `normal_balance`, atau `type` kategori di luar enum serta ketidakcocokan `account_type` ↔ `normal_balance`.
   - Penolakan `parent_id` yang menunjuk diri sendiri, berasal dari workspace berbeda, berbeda tipe (khusus kategori), atau menimbulkan siklus (*circular hierarchy*).
   - Penolakan penghapusan akun sistem (`is_system = true`), akun yang masih memiliki sub-akun atau ditautkan ke kategori, serta kategori yang masih memiliki sub-kategori.
+
+---
+
+## 11. Master Data Operasional: Cash & Bank, Related Parties & Payment Methods (Phase 5B)
+
+### 1. Model Data Cash & Bank (`cash_bank_accounts`)
+Menyimpan akun kas, rekening bank, dan dompet digital milik workspace yang terhubung 1-to-1 ke akun COA bertipe `ASSET`:
+- `id` (`UUID`, primary key)
+- `workspace_id` (`UUID`, foreign key ke `workspaces.id`, `ON DELETE CASCADE`)
+- `linked_coa_id` (`UUID`, wajib, `UNIQUE`, foreign key ke `accounts.id`, `ON DELETE RESTRICT`)
+- `name` (`VARCHAR(150)`, wajib)
+- `account_type` (`VARCHAR(20)`, wajib: `CASH`, `BANK`, `E_WALLET`)
+- `institution_name` (`VARCHAR(150)`, nullable)
+- `account_number` (`VARCHAR(100)`, nullable — selalu di-masking pada respons API melalui `CashBankAccount::maskedAccountNumber()`)
+- `description` (`TEXT`, nullable)
+- `is_active` (`BOOLEAN`, default `true`)
+- `created_at`, `updated_at`
+
+Aturan akuntansi:
+- Tidak menyimpan kolom saldo (`balance` / `current_balance`) yang dapat diedit manual; saldo akun kas & bank dihitung dari jurnal *posted* pada phase transaksi/pelaporan.
+- Akun COA tertaut harus berasal dari workspace yang sama, bertipe `ASSET`, dan tidak boleh dipakai bersama oleh lebih dari satu record Cash & Bank.
+
+### 2. Model Data Related Parties (`related_parties`)
+Menyimpan pihak terkait transaksi (pelanggan, pemasok, karyawan, lainnya) secara opsional untuk transaksi mendatang:
+- `id` (`UUID`, primary key)
+- `workspace_id` (`UUID`, foreign key ke `workspaces.id`, `ON DELETE CASCADE`)
+- `name` (`VARCHAR(150)`, wajib)
+- `party_type` (`VARCHAR(20)`, wajib: `CUSTOMER`, `SUPPLIER`, `EMPLOYEE`, `OTHER`)
+- `email` (`VARCHAR(150)`, nullable, tervalidasi format email bila diisi)
+- `phone` (`VARCHAR(50)`, nullable)
+- `address` (`TEXT`, nullable)
+- `notes` (`TEXT`, nullable)
+- `is_active` (`BOOLEAN`, default `true`)
+- `created_at`, `updated_at`
+
+### 3. Model Data Payment Methods (`payment_methods`)
+Menyimpan klasifikasi metode pembayaran per workspace (bukan akun keuangan dan tidak menyimpan kredensial sensitif):
+- `id` (`UUID`, primary key)
+- `workspace_id` (`UUID`, foreign key ke `workspaces.id`, `ON DELETE CASCADE`)
+- `name` (`VARCHAR(120)`, wajib, unik per `(workspace_id, method_type)`)
+- `method_type` (`VARCHAR(20)`, wajib: `CASH`, `BANK_TRANSFER`, `DEBIT_CARD`, `CREDIT_CARD`, `E_WALLET`, `OTHER`)
+- `description` (`TEXT`, nullable)
+- `is_active` (`BOOLEAN`, default `true`)
+- `created_at`, `updated_at`
+
+Keamanan kredensial:
+- Request dengan field kredensial sensitif (`card_number`, `pin`, `cvv`, `password`) ditolak dengan `422 Unprocessable Entity` dan tidak pernah disimpan di database.
+
+### 4. Endpoint API (`apps/api/routes/api.php`)
+Seluruh endpoint dilindungi `auth:sanctum` dan scoped terhadap `{workspace}` dengan paginasi (`per_page`, `page`):
+- **Cash & Bank (`/api/workspaces/{workspace}/cash-bank`)**:
+  - `GET /api/workspaces/{workspace}/cash-bank` — Daftar akun (`search` nama/institusi, `account_type`, `is_active`)
+  - `POST /api/workspaces/{workspace}/cash-bank` — Buat akun Kas & Bank
+  - `GET /api/workspaces/{workspace}/cash-bank/{account}` — Detail akun (nomor rekening di-masking)
+  - `PUT /api/workspaces/{workspace}/cash-bank/{account}` — Perbarui akun
+  - `DELETE /api/workspaces/{workspace}/cash-bank/{account}` — Hapus akun (tidak menghapus COA tertaut)
+- **Related Parties (`/api/workspaces/{workspace}/parties`)**:
+  - `GET /api/workspaces/{workspace}/parties` — Daftar pihak terkait (`search` nama, `party_type`, `is_active`)
+  - `POST /api/workspaces/{workspace}/parties` — Buat pihak terkait
+  - `GET /api/workspaces/{workspace}/parties/{party}` — Detail pihak terkait
+  - `PUT /api/workspaces/{workspace}/parties/{party}` — Perbarui pihak terkait
+  - `DELETE /api/workspaces/{workspace}/parties/{party}` — Hapus pihak terkait
+- **Payment Methods (`/api/workspaces/{workspace}/payment-methods`)**:
+  - `GET /api/workspaces/{workspace}/payment-methods` — Daftar metode pembayaran (`search` nama, `method_type`, `is_active`)
+  - `POST /api/workspaces/{workspace}/payment-methods` — Buat metode pembayaran
+  - `GET /api/workspaces/{workspace}/payment-methods/{method}` — Detail metode pembayaran
+  - `PUT /api/workspaces/{workspace}/payment-methods/{method}` — Perbarui metode pembayaran
+  - `DELETE /api/workspaces/{workspace}/payment-methods/{method}` — Hapus metode pembayaran
+
+### 5. Otorisasi & Aturan Penghapusan Aman
+- **Otorisasi RBAC**: Menggunakan trait bersama `AuthorizesWorkspaceMasterData` pada `CashBankAccountPolicy`, `RelatedPartyPolicy`, dan `PaymentMethodPolicy` yang mendelegasikan izin ke `WorkspaceRole::canManageMasterData()` (`OWNER`, `ADMIN`) dan `WorkspaceRole::canReadMasterData()` (`MEMBER`, `VIEWER`). Akses lintas workspace ditolak (`403` / `404`).
+- **Aturan Penghapusan & Integrasi Transaksi Mendatang**:
+  - Penghapusan selalu dijalankan dalam `DB::transaction` dengan `lockForUpdate()`, tanpa `CASCADE` terhadap data akuntansi (`Account` menggunakan `ON DELETE RESTRICT`).
+  - `MasterDataUsageChecker` menyediakan titik pemeriksaan terpusat sebelum penghapusan; bila record telah direferensikan oleh transaksi keuangan pada phase mendatang, penghapusan ditolak (`422`) dengan rekomendasi menonaktifkan status (`is_active = false`).
+  - Saat modul transaksi dibangun, masing-masing model (`CashBankAccount`, `RelatedParty`, `PaymentMethod`) akan menambahkan relasi `transactions(): HasMany` serta foreign key `ON DELETE RESTRICT` pada tabel transaksi.

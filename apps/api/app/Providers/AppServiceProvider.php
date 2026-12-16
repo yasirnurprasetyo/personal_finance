@@ -3,11 +3,17 @@
 namespace App\Providers;
 
 use App\Models\Account;
+use App\Models\CashBankAccount;
 use App\Models\Category;
+use App\Models\PaymentMethod;
+use App\Models\RelatedParty;
 use App\Models\Workspace;
 use App\Models\WorkspaceMember;
 use App\Policies\AccountPolicy;
+use App\Policies\CashBankAccountPolicy;
 use App\Policies\CategoryPolicy;
+use App\Policies\PaymentMethodPolicy;
+use App\Policies\RelatedPartyPolicy;
 use App\Policies\WorkspaceMemberPolicy;
 use App\Policies\WorkspacePolicy;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -36,6 +42,9 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(WorkspaceMember::class, WorkspaceMemberPolicy::class);
         Gate::policy(Account::class, AccountPolicy::class);
         Gate::policy(Category::class, CategoryPolicy::class);
+        Gate::policy(CashBankAccount::class, CashBankAccountPolicy::class);
+        Gate::policy(RelatedParty::class, RelatedPartyPolicy::class);
+        Gate::policy(PaymentMethod::class, PaymentMethodPolicy::class);
 
         RateLimiter::for('login', function (Request $request): Limit {
             $email = Str::transliterate(Str::lower((string) $request->input('email')));

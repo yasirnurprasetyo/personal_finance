@@ -154,6 +154,12 @@ class AccountService
                         'account_type' => ['Tipe akun tidak dapat diubah karena masih terhubung dengan kategori bertipe berbeda.'],
                     ]);
                 }
+
+                if ($accountType !== AccountType::ASSET && $locked->cashBankAccount()->exists()) {
+                    throw ValidationException::withMessages([
+                        'account_type' => ['Tipe akun tidak dapat diubah karena masih terhubung dengan akun Kas & Bank.'],
+                    ]);
+                }
             }
 
             if ($parentId !== null) {
@@ -218,6 +224,12 @@ class AccountService
             if ($locked->linkedCategories()->exists()) {
                 throw ValidationException::withMessages([
                     'account' => ['Akun yang masih ditautkan ke kategori tidak dapat dihapus.'],
+                ]);
+            }
+
+            if ($locked->cashBankAccount()->exists()) {
+                throw ValidationException::withMessages([
+                    'account' => ['Akun yang masih ditautkan ke akun Kas & Bank tidak dapat dihapus.'],
                 ]);
             }
 
