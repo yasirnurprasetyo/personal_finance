@@ -82,6 +82,14 @@ class Account extends Model
     }
 
     /**
+     * @return HasMany<JournalEntryLine, $this>
+     */
+    public function journalEntryLines(): HasMany
+    {
+        return $this->hasMany(JournalEntryLine::class, 'account_id');
+    }
+
+    /**
      * Batasi query akun hanya pada workspace tertentu.
      *
      * @param  Builder<Account>  $query

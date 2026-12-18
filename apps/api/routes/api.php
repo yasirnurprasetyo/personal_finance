@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CashBankAccountController;
 use App\Http\Controllers\Api\CategoryController;
+use App\Http\Controllers\Api\JournalEntryController;
 use App\Http\Controllers\Api\PaymentMethodController;
 use App\Http\Controllers\Api\RelatedPartyController;
 use App\Http\Controllers\Api\WorkspaceController;
@@ -115,6 +116,17 @@ Route::middleware('auth:sanctum')->group(function (): void {
         ->whereUuid(['workspace', 'method']);
     Route::delete('/workspaces/{workspace}/payment-methods/{method}', [PaymentMethodController::class, 'destroy'])
         ->whereUuid(['workspace', 'method']);
+
+    Route::get('/workspaces/{workspace}/journals', [JournalEntryController::class, 'index'])
+        ->whereUuid('workspace');
+    Route::post('/workspaces/{workspace}/journals', [JournalEntryController::class, 'store'])
+        ->whereUuid('workspace');
+    Route::get('/workspaces/{workspace}/journals/{journal}', [JournalEntryController::class, 'show'])
+        ->whereUuid(['workspace', 'journal']);
+    Route::put('/workspaces/{workspace}/journals/{journal}', [JournalEntryController::class, 'update'])
+        ->whereUuid(['workspace', 'journal']);
+    Route::delete('/workspaces/{workspace}/journals/{journal}', [JournalEntryController::class, 'destroy'])
+        ->whereUuid(['workspace', 'journal']);
 });
 
 Route::prefix('v1')->group(function (): void {

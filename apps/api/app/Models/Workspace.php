@@ -95,6 +95,14 @@ class Workspace extends Model
     }
 
     /**
+     * @return HasMany<JournalEntry, $this>
+     */
+    public function journalEntries(): HasMany
+    {
+        return $this->hasMany(JournalEntry::class);
+    }
+
+    /**
      * Batasi query workspace hanya pada workspace yang diikuti user.
      *
      * @param  Builder<Workspace>  $query

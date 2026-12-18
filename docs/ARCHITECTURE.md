@@ -408,3 +408,54 @@ Seluruh halaman berada di dalam grup terproteksi `app/(app)/master-data/*` mengg
 ### 4. Perilaku UI Berbasis Peran (RBAC)
 - Fungsi `canActorManageMasterData(role)` pada `apps/web/lib/roles.ts` mengizinkan aksi **Tambah**, **Ubah**, **Aktifkan/Nonaktifkan**, dan **Hapus** hanya untuk `OWNER` dan `ADMIN`.
 - Untuk `MEMBER` dan `VIEWER`, kontrol mutasi disembunyikan dan indikator **Mode Baca-Saja** ditampilkan; hanya aksi **Lihat Detail** dan pencarian/filter yang tersedia, sementara backend Laravel tetap menjadi otoritas otorisasi final.
+
+---
+
+## 13. Fondasi Jurnal Double-Entry (`journal_entries` & `journal_entry_lines`, Phase 6A)
+
+### 1. Model Data Header Jurnal (`journal_entries`)
+Menyimpan dokumen header jurnal per workspace dengan presisi desimal `NUMERIC(20, 2)`:
+- `id` (`UUID`, primary key)
+- `workspace_id` (`UUID`, foreign key ke `workspaces.id`, `ON DELETE CASCADE`)
+- `journal_number` (`VARCHAR(50)`, nullable hingga proses posting; unique partial index `(workspace_id, journal_number) WHERE journal_number IS NOT NULL`)
+- `journal_date` (`DATE`)
+- `description` (`TEXT`, wajib)
+- `reference_number` (`VARCHAR(100)`, nullable)
+- `status` (`VARCHAR(20)`, default `DRAFT`, constraint `CHECK (status IN ('DRAFT', 'POSTED'))`)
+- `total_debit` (`NUMERIC(20, 2)`, default `0.00`, `CHECK (total_debit >= 0)`)
+- `total_credit` (`NUMERIC(20, 2)`, default `0.00`, `CHECK (total_credit >= 0)`)
+- `created_by` (`UUID`, foreign key ke `users.id`, `ON DELETE RESTRICT`)
+- `posted_by` (`UUID`, nullable, foreign key ke `users.id`, `ON DELETE RESTRICT`)
+- `posted_at` (`TIMESTAMPTZ`, nullable)
+- `created_at`, `updated_at`
+
+### 2. Model Data Baris Jurnal (`journal_entry_lines`)
+Menyimpan rincian baris debit/kredit jurnal dengan urutan baris terjaga:
+- `id` (`UUID`, primary key)
+- `journal_entry_id` (`UUID`, foreign key ke `journal_entries.id`, `ON DELETE CASCADE`)
+- `account_id` (`UUID`, foreign key ke `accounts.id`, `ON DELETE RESTRICT`)
+- `description` (`TEXT`, nullable)
+- `debit` (`NUMERIC(20, 2)`, default `0.00`, `CHECK (debit >= 0)`)
+- `credit` (`NUMERIC(20, 2)`, default `0.00`, `CHECK (credit >= 0)`)
+- `line_number` (`INTEGER`, wajib, `>= 1`, unik per `journal_entry_id`)
+- `created_at`, `updated_at`
+
+Aturan integritas baris (divalidasi di `JournalEntryService` menggunakan `DecimalAmount` berbasis `bcmath` dan diperkuat `CHECK` constraint PostgreSQL):
+- Setiap baris wajib memiliki tepat satu sisi bernilai positif (`(debit > 0 AND credit = 0) OR (credit > 0 AND debit = 0)`).
+- Setiap `account_id` wajib ada di workspace yang sama dengan jurnal dan berstatus aktif (`is_active = true`).
+- Akun COA yang sudah direferensikan pada `journal_entry_lines` dilindungi dari penghapusan (`ON DELETE RESTRICT` + penjagaan `AccountService::delete()`).
+
+### 3. Endpoint API Draft Jurnal (`apps/api/routes/api.php`)
+Seluruh endpoint dilindungi `auth:sanctum` dan scoped terhadap `{workspace}`:
+- `GET /api/workspaces/{workspace}/journals` — Daftar jurnal (mendukung `search` deskripsi/nomor referensi, `status`, `date_from`, `date_to`, `sort_by` `journal_date`/`created_at`, `sort_direction` `asc`/`desc`, `per_page`, `page`).
+- `POST /api/workspaces/{workspace}/journals` — Buat draft jurnal baru (minimal 2 baris; `total_debit` dan `total_credit` dihitung otomatis di backend; field lifecycle seperti `status`, `journal_number`, `posted_by`, `posted_at` ditolak bila dikirim client).
+- `GET /api/workspaces/{workspace}/journals/{journal}` — Detail jurnal beserta `lines` (berurutan berdasarkan `line_number`), `creator`, dan `poster`.
+- `PUT /api/workspaces/{workspace}/journals/{journal}` — Perbarui draft jurnal beserta penggantian baris secara atomik di dalam `DB::transaction` dengan `lockForUpdate()`.
+- `DELETE /api/workspaces/{workspace}/journals/{journal}` — Hapus draft jurnal.
+
+### 4. Siklus Hidup Awal (Lifecycle Foundation) & Otorisasi
+- **Lifecycle Phase 6A**: Setiap jurnal yang dibuat melalui endpoint Draft API berstatus `DRAFT` dengan `journal_number = null`. Draft boleh sementara belum seimbang (*unbalanced*), dan ditandai via atribut respons `is_balanced`. Jurnal berstatus `POSTED` tidak dapat diubah atau dihapus (`422 Unprocessable Entity`). Mekanisme posting, penomoran final, dan reversal disiapkan untuk Phase 6B.
+- **Otorisasi RBAC (`JournalEntryPolicy`, `WorkspaceRole`)**:
+  - `OWNER`, `ADMIN`, dan `MEMBER` berhak melihat, membuat, mengubah, dan menghapus draft jurnal (`canManageFinancialRecords`).
+  - `VIEWER` hanya memiliki izin baca (`canReadFinancialRecords`).
+  - Non-anggota ditolak (`403 Forbidden`), dan akses ID jurnal milik workspace lain pada URL workspace aktif ditolak (`404 Not Found`).

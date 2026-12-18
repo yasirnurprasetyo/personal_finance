@@ -233,6 +233,12 @@ class AccountService
                 ]);
             }
 
+            if ($locked->journalEntryLines()->exists()) {
+                throw ValidationException::withMessages([
+                    'account' => ['Akun yang sudah digunakan pada baris jurnal tidak dapat dihapus.'],
+                ]);
+            }
+
             $accountId = $locked->id;
             $code = $locked->code;
             $locked->delete();
