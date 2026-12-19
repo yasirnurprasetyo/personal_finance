@@ -570,15 +570,13 @@ class JournalDraftTest extends TestCase
 
         $postedJournal = JournalEntry::query()->create([
             'workspace_id' => $workspaceId,
-            'journal_number' => 'JRN-202612-0001',
+            'journal_number' => null,
             'journal_date' => '2026-12-18',
             'description' => 'Jurnal sudah diposting',
-            'status' => JournalStatus::POSTED,
+            'status' => JournalStatus::DRAFT,
             'total_debit' => '150000.00',
             'total_credit' => '150000.00',
             'created_by' => $ctx['owner']->id,
-            'posted_by' => $ctx['owner']->id,
-            'posted_at' => now(),
         ]);
 
         JournalEntryLine::query()->create([
@@ -594,6 +592,13 @@ class JournalDraftTest extends TestCase
             'debit' => '0.00',
             'credit' => '150000.00',
             'line_number' => 2,
+        ]);
+
+        $postedJournal->update([
+            'journal_number' => 'JRN-2026-000001',
+            'status' => JournalStatus::POSTED,
+            'posted_by' => $ctx['owner']->id,
+            'posted_at' => now(),
         ]);
 
         $this->loginAs($ctx['owner']);

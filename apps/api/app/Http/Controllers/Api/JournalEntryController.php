@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Journal\ListJournalsRequest;
+use App\Http\Requests\Journal\PostJournalRequest;
 use App\Http\Requests\Journal\StoreJournalRequest;
 use App\Http\Requests\Journal\UpdateJournalRequest;
 use App\Http\Resources\JournalEntryResource;
@@ -11,6 +12,7 @@ use App\Models\JournalEntry;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\JournalEntryService;
+use App\Services\JournalPostingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Gate;
 
@@ -18,6 +20,7 @@ class JournalEntryController extends Controller
 {
     public function __construct(
         private readonly JournalEntryService $journalService,
+        private readonly JournalPostingService $postingService,
     ) {}
 
     public function index(ListJournalsRequest $request, Workspace $workspace): JsonResponse
@@ -118,5 +121,40 @@ class JournalEntryController extends Controller
         return response()->json([
             'message' => 'Draft jurnal berhasil dihapus.',
         ]);
+    }
+
+    public function post(
+        PostJournalRequest $request,
+        Workspace $workspace,
+        JournalEntry $journal,
+    ): JsonResponse {
+        if ($journal->workspace_id !== $workspace->id) {
+            abort(404, 'Jurnal tidak ditemukan pada workspace ini.');
+        }
+
+        Gate::authorize('post', $journal);
+
+        /** @var User $actor */
+        $actor = $request->user();
+
+        $bodyPayload = collect($request->all())
+            ->except(['idempotency_key'])
+            ->all();
+
+        $result = $this->postingService->post(
+            workspace: $workspace,
+            journal: $journal,
+            actor: $actor,
+            idempotencyKey: $request->idempotencyKey(),
+            requestPayload: $bodyPayload,
+        );
+
+        $response = response()->json($result['payload'], $result['status']);
+
+        if ($result['replayed']) {
+            $response->header('X-Idempotent-Replayed', 'true');
+        }
+
+        return $response;
     }
 }

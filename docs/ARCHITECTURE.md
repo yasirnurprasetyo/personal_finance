@@ -459,3 +459,46 @@ Seluruh endpoint dilindungi `auth:sanctum` dan scoped terhadap `{workspace}`:
   - `OWNER`, `ADMIN`, dan `MEMBER` berhak melihat, membuat, mengubah, dan menghapus draft jurnal (`canManageFinancialRecords`).
   - `VIEWER` hanya memiliki izin baca (`canReadFinancialRecords`).
   - Non-anggota ditolak (`403 Forbidden`), dan akses ID jurnal milik workspace lain pada URL workspace aktif ditolak (`404 Not Found`).
+
+---
+
+## 14. Accounting Posting Engine (Phase 6B)
+
+### 1. Arsitektur Layanan Posting (`JournalPostingService`)
+Logika posting jurnal dipisahkan dari controller ke dalam layanan domain terkomposisi:
+- `JournalPostingService` — Mengorkestrasi eksekusi idempoten, penguncian baris jurnal (`lockForUpdate()`), pemeriksaan status `DRAFT`, validasi tanggal periode, validasi akuntansi, penomoran, pembaruan status ke `POSTED`, pencatatan `posted_by` dan `posted_at`, serta logging audit.
+- `JournalValidationService` — Layanan validasi reusable yang dipakai bersama oleh alur draft (`validateRawLines()`) dan alur posting (`validateForPosting()`): memastikan minimal 2 baris, seluruh akun eksis/aktif/milik workspace yang sama, setiap baris valid (non-negatif, tepat satu sisi `> 0`), `total_debit > 0`, serta `total_debit === total_credit` secara eksak menggunakan `DecimalAmount` (`bcmath`, tanpa `float`).
+- `JournalNumberGenerator` — Menghasilkan nomor jurnal berurutan `JRN-YYYY-000001`.
+- `IdempotencyService` — Mengelola deduplikasi request mutasi menggunakan tabel `idempotency_keys`.
+- `AccountingPeriodGuard` — Kontrak integrasi validasi tanggal periode akuntansi (diimplementasikan sementara oleh `AllowAllPeriodGuard`).
+
+### 2. Siklus Hidup Jurnal & Imutabilitas
+- **Transisi Lifecycle**: `DRAFT` (`journal_number = null`) → `POST /api/workspaces/{workspace}/journals/{journal}/post` → `POSTED` (`journal_number`, `posted_by`, `posted_at` terisi atomik). Jurnal `POSTED` tidak dapat diposting ulang (`422`).
+- **Imutabilitas Berlapis**:
+  - `JournalEntryService::updateDraft()` dan `deleteDraft()` menolak jurnal non-`DRAFT` dengan `422 Unprocessable Entity`.
+  - Model `JournalEntry` dan `JournalEntryLine` menegakkan proteksi *booted hook* (`LogicException`) terhadap `UPDATE` dan `DELETE` pada header berstatus `POSTED` maupun `INSERT`/`UPDATE`/`DELETE` pada baris milik jurnal `POSTED`.
+  - Koreksi jurnal `POSTED` akan dilakukan melalui mekanisme *Reversal Journal* pada Phase 6C.
+
+### 3. Penomoran Jurnal & Concurrency (`journal_sequences`)
+- Tabel `journal_sequences` menyimpan `(workspace_id, year, last_number)` dengan constraint `UNIQUE (workspace_id, year)`.
+- Penomoran bersifat independen per workspace dan di-reset per tahun kalender `journal_date` (`JRN-YYYY-000001`).
+- `JournalNumberGenerator::nextNumber()` berjalan di dalam `DB::transaction()` aktif dengan pola `insertOrIgnore` + `SELECT ... FOR UPDATE` (`lockForUpdate()`), sehingga:
+  - Dua request posting bersamaan tidak pernah menghasilkan nomor duplikat.
+  - Dua request posting bersamaan pada jurnal yang sama tidak pernah memposting dua kali (penerima kunci kedua melihat status sudah `POSTED` dan ditolak).
+  - Bila langkah posting mana pun gagal, seluruh transaksi di-rollback sehingga `last_number` tidak pernah melompat atau tertinggal dalam kondisi tidak konsisten.
+
+### 4. Strategi Idempotency (`Idempotency-Key`)
+- Endpoint `POST /api/workspaces/{workspace}/journals/{journal}/post` menerima header opsional `Idempotency-Key` (maks 150 karakter, tervalidasi oleh `PostJournalRequest`).
+- Tabel `idempotency_keys` mengikat keunikan pada `(workspace_id, user_id, endpoint, idempotency_key)` dan hanya menyimpan `request_hash` (SHA-256 terkanonisasi dari `workspace_id`, `journal_id`, dan payload body), referensi resource, `response_status`, dan `response_payload` (tanpa menyimpan header auth/cookie/secret).
+- Pengulangan request dengan `Idempotency-Key` dan `request_hash` yang sama mengembalikan response asli (`200 OK`) beserta header `X-Idempotent-Replayed: true` tanpa memposting ulang.
+- Penggunaan `Idempotency-Key` yang sama untuk jurnal atau payload berbeda ditolak dengan `409 Conflict`.
+- Bila eksekusi posting gagal (misalnya validasi saldo atau periode tertutup), transaksi di-rollback sehingga kunci idempotency tidak tertinggal dalam status gagal dan dapat digunakan kembali setelah draft diperbaiki.
+
+### 5. Kontrak Integrasi Periode Akuntansi (Phase 10)
+- `App\Contracts\AccountingPeriodGuard::assertDateIsPostable(Workspace $workspace, CarbonInterface $journalDate)` dipanggil di dalam transaksi posting sebelum penomoran dan penyimpanan status `POSTED`.
+- Sebelum Phase 10, `AppServiceProvider` mengikat kontrak ini ke `AllowAllPeriodGuard` (no-op). Pada Phase 10 (*Financial Period Closing*), binding diganti dengan implementasi yang memeriksa tabel periode akuntansi workspace pada zona waktu `Asia/Jakarta` dan melempar `ValidationException` jika periode berstatus `CLOSED`.
+
+### 6. Endpoint & Otorisasi Posting
+- `POST /api/workspaces/{workspace}/journals/{journal}/post` (middleware `auth:sanctum`, `JournalEntryPolicy@post`, `WorkspacePolicy@manageFinancialRecords`):
+  - `OWNER`, `ADMIN`, dan `MEMBER` dapat memposting jurnal pada workspace tempat mereka menjadi anggota.
+  - `VIEWER` dan non-anggota ditolak (`403 Forbidden`); ID jurnal milik workspace lain pada URL workspace aktif ditolak (`404 Not Found`).

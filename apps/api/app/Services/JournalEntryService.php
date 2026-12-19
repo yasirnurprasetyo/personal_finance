@@ -3,15 +3,12 @@
 namespace App\Services;
 
 use App\Enums\JournalStatus;
-use App\Models\Account;
 use App\Models\JournalEntry;
 use App\Models\JournalEntryLine;
 use App\Models\User;
 use App\Models\Workspace;
-use App\Support\DecimalAmount;
 use App\Support\HierarchyHelper;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -19,6 +16,10 @@ use Illuminate\Validation\ValidationException;
 
 class JournalEntryService
 {
+    public function __construct(
+        private readonly JournalValidationService $validationService,
+    ) {}
+
     /**
      * @param  array<string, mixed>  $filters
      * @return LengthAwarePaginator<int, JournalEntry>
@@ -81,7 +82,7 @@ class JournalEntryService
         $rawLines = $data['lines'] ?? [];
 
         return DB::transaction(function () use ($workspace, $data, $rawLines, $actor): JournalEntry {
-            $prepared = $this->prepareAndValidateLines($workspace->id, $rawLines);
+            $prepared = $this->validationService->validateRawLines($workspace->id, $rawLines);
 
             $journal = JournalEntry::query()->create([
                 'workspace_id' => $workspace->id,
@@ -154,7 +155,7 @@ class JournalEntryService
             if (array_key_exists('lines', $data)) {
                 /** @var array<int, array<string, mixed>> $rawLines */
                 $rawLines = is_array($data['lines']) ? $data['lines'] : [];
-                $prepared = $this->prepareAndValidateLines($workspace->id, $rawLines);
+                $prepared = $this->validationService->validateRawLines($workspace->id, $rawLines);
 
                 $locked->lines()->delete();
                 $this->insertLines($locked, $prepared['lines']);
@@ -208,123 +209,6 @@ class JournalEntryService
                 'occurred_at' => now()->toIso8601String(),
             ]);
         });
-    }
-
-    /**
-     * Validasi baris jurnal, verifikasi akun milik workspace dan aktif, serta hitung total debit & kredit.
-     *
-     * @param  array<int, array<string, mixed>>  $rawLines
-     * @return array{
-     *     lines: array<int, array{
-     *         account_id: string,
-     *         description: ?string,
-     *         debit: string,
-     *         credit: string,
-     *         line_number: int
-     *     }>,
-     *     total_debit: string,
-     *     total_credit: string
-     * }
-     */
-    private function prepareAndValidateLines(string $workspaceId, array $rawLines): array
-    {
-        if (count($rawLines) < 2) {
-            throw ValidationException::withMessages([
-                'lines' => ['Jurnal minimal harus memiliki 2 baris akun.'],
-            ]);
-        }
-
-        $errors = [];
-        $accountIds = [];
-        $normalizedLines = [];
-        $totalDebit = '0.00';
-        $totalCredit = '0.00';
-
-        foreach (array_values($rawLines) as $index => $line) {
-            $accountId = isset($line['account_id']) ? trim((string) $line['account_id']) : '';
-            if ($accountId === '' || ! Str::isUuid($accountId)) {
-                $errors["lines.{$index}.account_id"][] = 'Akun COA pada baris jurnal harus berupa UUID yang valid.';
-            } else {
-                $accountIds[] = $accountId;
-            }
-
-            $debit = DecimalAmount::parse($line['debit'] ?? null);
-            if ($debit === null) {
-                $errors["lines.{$index}.debit"][] = 'Nominal debit harus berupa angka non-negatif dengan maksimal 2 angka desimal.';
-            }
-
-            $credit = DecimalAmount::parse($line['credit'] ?? null);
-            if ($credit === null) {
-                $errors["lines.{$index}.credit"][] = 'Nominal kredit harus berupa angka non-negatif dengan maksimal 2 angka desimal.';
-            }
-
-            if ($debit !== null && $credit !== null) {
-                $debitPositive = DecimalAmount::isPositive($debit);
-                $creditPositive = DecimalAmount::isPositive($credit);
-
-                if ($debitPositive && $creditPositive) {
-                    $errors["lines.{$index}"][] = 'Setiap baris jurnal hanya boleh mengisi salah satu sisi: debit atau kredit.';
-                } elseif (! $debitPositive && ! $creditPositive) {
-                    $errors["lines.{$index}"][] = 'Setiap baris jurnal tidak boleh memiliki nilai debit dan kredit nol sekaligus.';
-                } else {
-                    $totalDebit = DecimalAmount::add($totalDebit, $debit);
-                    $totalCredit = DecimalAmount::add($totalCredit, $credit);
-                }
-            }
-
-            $lineDescription = null;
-            if (isset($line['description']) && $line['description'] !== null) {
-                $trimmedDesc = trim((string) $line['description']);
-                $lineDescription = $trimmedDesc === '' ? null : $trimmedDesc;
-            }
-
-            $normalizedLines[] = [
-                'account_id' => $accountId,
-                'description' => $lineDescription,
-                'debit' => $debit ?? '0.00',
-                'credit' => $credit ?? '0.00',
-                'line_number' => $index + 1,
-            ];
-        }
-
-        if ($accountIds !== []) {
-            $uniqueAccountIds = array_values(array_unique($accountIds));
-            /** @var Collection<string, Account> $accountsById */
-            $accountsById = Account::query()
-                ->where('workspace_id', $workspaceId)
-                ->whereIn('id', $uniqueAccountIds)
-                ->get()
-                ->keyBy('id');
-
-            foreach ($normalizedLines as $index => $line) {
-                $accountId = $line['account_id'];
-                if ($accountId === '' || ! Str::isUuid($accountId)) {
-                    continue;
-                }
-
-                /** @var Account|null $account */
-                $account = $accountsById->get($accountId);
-                if ($account === null) {
-                    $errors["lines.{$index}.account_id"][] = 'Akun COA tidak ditemukan pada workspace ini.';
-
-                    continue;
-                }
-
-                if (! $account->is_active) {
-                    $errors["lines.{$index}.account_id"][] = "Akun COA \"{$account->code} — {$account->name}\" berstatus nonaktif dan tidak dapat digunakan.";
-                }
-            }
-        }
-
-        if ($errors !== []) {
-            throw ValidationException::withMessages($errors);
-        }
-
-        return [
-            'lines' => $normalizedLines,
-            'total_debit' => $totalDebit,
-            'total_credit' => $totalCredit,
-        ];
     }
 
     /**

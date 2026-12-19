@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Contracts\AccountingPeriodGuard;
 use App\Models\Account;
 use App\Models\CashBankAccount;
 use App\Models\Category;
@@ -18,6 +19,7 @@ use App\Policies\PaymentMethodPolicy;
 use App\Policies\RelatedPartyPolicy;
 use App\Policies\WorkspaceMemberPolicy;
 use App\Policies\WorkspacePolicy;
+use App\Services\AllowAllPeriodGuard;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -32,7 +34,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(AccountingPeriodGuard::class, AllowAllPeriodGuard::class);
     }
 
     /**

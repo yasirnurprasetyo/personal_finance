@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use LogicException;
 
 #[Fillable([
     'workspace_id',
@@ -27,6 +28,21 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class JournalEntry extends Model
 {
     use HasFactory, HasUuids;
+
+    protected static function booted(): void
+    {
+        static::updating(function (JournalEntry $entry): void {
+            if ($entry->getRawOriginal('status') === JournalStatus::POSTED->value) {
+                throw new LogicException('Jurnal yang sudah diposting bersifat immutable dan tidak dapat diubah.');
+            }
+        });
+
+        static::deleting(function (JournalEntry $entry): void {
+            if ($entry->getRawOriginal('status') === JournalStatus::POSTED->value) {
+                throw new LogicException('Jurnal yang sudah diposting bersifat immutable dan tidak dapat dihapus.');
+            }
+        });
+    }
 
     /**
      * @return array<string, string>
