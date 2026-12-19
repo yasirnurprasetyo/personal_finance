@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use LogicException;
 
 #[Fillable([
@@ -24,6 +25,9 @@ use LogicException;
     'created_by',
     'posted_by',
     'posted_at',
+    'reversal_of_id',
+    'reversed_at',
+    'reversed_by',
 ])]
 class JournalEntry extends Model
 {
@@ -32,7 +36,19 @@ class JournalEntry extends Model
     protected static function booted(): void
     {
         static::updating(function (JournalEntry $entry): void {
-            if ($entry->getRawOriginal('status') === JournalStatus::POSTED->value) {
+            if ($entry->getRawOriginal('status') !== JournalStatus::POSTED->value) {
+                return;
+            }
+
+            // Hanya izinkan pencatatan metadata pembalikan awal (reversed_at, reversed_by) satu kali;
+            // seluruh kolom akuntansi dan header jurnal tetap immutable sepenuhnya.
+            $dirtyKeys = array_keys($entry->getDirty());
+            $allowedKeys = ['reversed_at', 'reversed_by', 'updated_at'];
+            $hasDisallowedChanges = array_diff($dirtyKeys, $allowedKeys) !== [];
+            $alreadyReversed = $entry->getRawOriginal('reversed_at') !== null
+                || $entry->getRawOriginal('reversed_by') !== null;
+
+            if ($hasDisallowedChanges || $alreadyReversed) {
                 throw new LogicException('Jurnal yang sudah diposting bersifat immutable dan tidak dapat diubah.');
             }
         });
@@ -55,6 +71,7 @@ class JournalEntry extends Model
             'total_debit' => 'decimal:2',
             'total_credit' => 'decimal:2',
             'posted_at' => 'datetime',
+            'reversed_at' => 'datetime',
         ];
     }
 
@@ -90,6 +107,42 @@ class JournalEntry extends Model
         return $this->belongsTo(User::class, 'posted_by');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function reverser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reversed_by');
+    }
+
+    /**
+     * Jurnal asal yang dibalik oleh jurnal pembalik ini.
+     *
+     * @return BelongsTo<JournalEntry, $this>
+     */
+    public function reverses(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'reversal_of_id');
+    }
+
+    /**
+     * Jurnal pembalik yang membalikkan jurnal asal ini.
+     *
+     * @return HasOne<JournalEntry, $this>
+     */
+    public function reversalJournal(): HasOne
+    {
+        return $this->hasOne(self::class, 'reversal_of_id');
+    }
+
+    /**
+     * @return HasMany<JournalAuditEvent, $this>
+     */
+    public function auditEvents(): HasMany
+    {
+        return $this->hasMany(JournalAuditEvent::class, 'journal_id')->orderBy('event_timestamp');
+    }
+
     public function isDraft(): bool
     {
         return $this->status === JournalStatus::DRAFT;
@@ -98,6 +151,29 @@ class JournalEntry extends Model
     public function isPosted(): bool
     {
         return $this->status === JournalStatus::POSTED;
+    }
+
+    public function isReversed(): bool
+    {
+        if ($this->reversed_at !== null) {
+            return true;
+        }
+
+        if ($this->relationLoaded('reversalJournal')) {
+            return $this->reversalJournal !== null;
+        }
+
+        return false;
+    }
+
+    public function isReversal(): bool
+    {
+        return $this->reversal_of_id !== null;
+    }
+
+    public function derivedState(): ?string
+    {
+        return $this->isReversed() ? 'DIBALIKKAN' : null;
     }
 
     /**

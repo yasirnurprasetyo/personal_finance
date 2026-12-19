@@ -37,4 +37,9 @@ class JournalEntryPolicy
     {
         return $journal->workspace->roleFor($user)?->canManageFinancialRecords() ?? false;
     }
+
+    public function reverse(User $user, JournalEntry $journal): bool
+    {
+        return $journal->workspace->roleFor($user)?->canManageFinancialRecords() ?? false;
+    }
 }

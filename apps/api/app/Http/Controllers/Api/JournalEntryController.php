@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Journal\ListJournalsRequest;
 use App\Http\Requests\Journal\PostJournalRequest;
+use App\Http\Requests\Journal\ReverseJournalRequest;
 use App\Http\Requests\Journal\StoreJournalRequest;
 use App\Http\Requests\Journal\UpdateJournalRequest;
 use App\Http\Resources\JournalEntryResource;
@@ -13,6 +14,7 @@ use App\Models\User;
 use App\Models\Workspace;
 use App\Services\JournalEntryService;
 use App\Services\JournalPostingService;
+use App\Services\JournalReversalService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Gate;
 
@@ -21,6 +23,7 @@ class JournalEntryController extends Controller
     public function __construct(
         private readonly JournalEntryService $journalService,
         private readonly JournalPostingService $postingService,
+        private readonly JournalReversalService $reversalService,
     ) {}
 
     public function index(ListJournalsRequest $request, Workspace $workspace): JsonResponse
@@ -65,7 +68,7 @@ class JournalEntryController extends Controller
 
         Gate::authorize('view', $journal);
 
-        $journal->load(['lines.account', 'creator', 'poster'])->loadCount('lines');
+        $journal->load(['lines.account', 'creator', 'poster', 'reverser', 'reverses', 'reversalJournal'])->loadCount('lines');
 
         return response()->json([
             'journal' => new JournalEntryResource($journal),
@@ -147,6 +150,38 @@ class JournalEntryController extends Controller
             actor: $actor,
             idempotencyKey: $request->idempotencyKey(),
             requestPayload: $bodyPayload,
+        );
+
+        $response = response()->json($result['payload'], $result['status']);
+
+        if ($result['replayed']) {
+            $response->header('X-Idempotent-Replayed', 'true');
+        }
+
+        return $response;
+    }
+
+    public function reverse(
+        ReverseJournalRequest $request,
+        Workspace $workspace,
+        JournalEntry $journal,
+    ): JsonResponse {
+        if ($journal->workspace_id !== $workspace->id) {
+            abort(404, 'Jurnal tidak ditemukan pada workspace ini.');
+        }
+
+        Gate::authorize('reverse', $journal);
+
+        /** @var User $actor */
+        $actor = $request->user();
+
+        $result = $this->reversalService->reverse(
+            workspace: $workspace,
+            journal: $journal,
+            actor: $actor,
+            reversalDate: (string) $request->validated('reversal_date'),
+            reason: (string) $request->validated('reason'),
+            idempotencyKey: $request->idempotencyKey(),
         );
 
         $response = response()->json($result['payload'], $result['status']);

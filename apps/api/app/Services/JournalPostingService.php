@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Contracts\AccountingPeriodGuard;
+use App\Enums\JournalAuditEventType;
 use App\Enums\JournalStatus;
 use App\Http\Resources\JournalEntryResource;
 use App\Models\JournalEntry;
@@ -20,6 +21,7 @@ class JournalPostingService
         private readonly JournalNumberGenerator $numberGenerator,
         private readonly AccountingPeriodGuard $periodGuard,
         private readonly IdempotencyService $idempotencyService,
+        private readonly JournalAuditService $auditService,
     ) {}
 
     /**
@@ -53,7 +55,7 @@ class JournalPostingService
             idempotencyKey: $idempotencyKey,
             requestFingerprint: $fingerprint,
             callback: function () use ($workspace, $journal, $actor): array {
-                $posted = $this->performAtomicPosting($workspace, $journal, $actor);
+                $posted = $this->postWithinTransaction($workspace, $journal, $actor);
 
                 $resourceData = (new JournalEntryResource($posted))->resolve();
 
@@ -70,7 +72,11 @@ class JournalPostingService
         );
     }
 
-    private function performAtomicPosting(
+    /**
+     * Eksekusi posting atomik di dalam DB::transaction() yang sudah aktif.
+     * Digunakan oleh posting langsung maupun proses reversal jurnal.
+     */
+    public function postWithinTransaction(
         Workspace $workspace,
         JournalEntry $journal,
         User $actor,
@@ -104,6 +110,21 @@ class JournalPostingService
         $locked->posted_at = $postedAt;
         $locked->save();
 
+        $this->auditService->record(
+            workspaceId: $workspace->id,
+            journalId: $locked->id,
+            eventType: JournalAuditEventType::JOURNAL_POSTED,
+            actorId: $actor->id,
+            metadata: [
+                'journal_number' => $locked->journal_number,
+                'journal_date' => $locked->journal_date->format('Y-m-d'),
+                'total_debit' => (string) $locked->total_debit,
+                'total_credit' => (string) $locked->total_credit,
+                'reversal_of_id' => $locked->reversal_of_id,
+            ],
+            timestamp: $postedAt,
+        );
+
         Log::info('journal.posted', [
             'workspace_id' => $workspace->id,
             'journal_entry_id' => $locked->id,
@@ -115,6 +136,6 @@ class JournalPostingService
             'posted_at' => $postedAt->toIso8601String(),
         ]);
 
-        return $locked->load(['lines.account', 'creator', 'poster'])->loadCount('lines');
+        return $locked->load(['lines.account', 'creator', 'poster', 'reverser', 'reverses', 'reversalJournal'])->loadCount('lines');
     }
 }

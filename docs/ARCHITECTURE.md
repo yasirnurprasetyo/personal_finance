@@ -502,3 +502,47 @@ Logika posting jurnal dipisahkan dari controller ke dalam layanan domain terkomp
 - `POST /api/workspaces/{workspace}/journals/{journal}/post` (middleware `auth:sanctum`, `JournalEntryPolicy@post`, `WorkspacePolicy@manageFinancialRecords`):
   - `OWNER`, `ADMIN`, dan `MEMBER` dapat memposting jurnal pada workspace tempat mereka menjadi anggota.
   - `VIEWER` dan non-anggota ditolak (`403 Forbidden`); ID jurnal milik workspace lain pada URL workspace aktif ditolak (`404 Not Found`).
+
+---
+
+## 15. Reversal Jurnal, Integritas Akuntansi & Jejak Audit (Phase 6C)
+
+### 1. Model Data & Relasi Reversal (`journal_entries`)
+Tabel `journal_entries` diperluas dengan tiga kolom siklus hidup pembalikan:
+- `reversal_of_id` (`UUID`, nullable, self-referential FK ke `journal_entries.id`, `ON DELETE RESTRICT`, partial unique index `UNIQUE (reversal_of_id) WHERE reversal_of_id IS NOT NULL`, `CHECK (reversal_of_id IS NULL OR reversal_of_id <> id)`).
+- `reversed_at` (`TIMESTAMPTZ`, nullable — waktu pembalikan pada jurnal asal).
+- `reversed_by` (`UUID`, nullable, FK ke `users.id`, `ON DELETE RESTRICT`).
+
+Relasi model `JournalEntry`:
+- `reverses()` (`BelongsTo`) — jurnal asal yang dibalik oleh jurnal pembalik.
+- `reversalJournal()` (`HasOne`) — jurnal pembalik yang merujuk ke jurnal asal.
+- `reverser()` (`BelongsTo`) — pengguna yang melakukan pembalikan.
+
+Aturan integritas & imutabilitas:
+- Jurnal asal tetap berstatus `POSTED` dengan `journal_date`, `journal_number`, `total_debit`, `total_credit`, dan seluruh `journal_entry_lines` tidak berubah sama sekali.
+- `JournalEntry::booted()` hanya mengizinkan satu kali pengisian `reversed_at` dan `reversed_by` pada jurnal `POSTED` yang belum memiliki metadata pembalikan; seluruh kolom akuntansi dan pengubahan ulang tetap ditolak (`LogicException`).
+- Respons API menampilkan `derived_state = "DIBALIKKAN"` dan `is_reversed = true` pada jurnal asal tanpa mengganti status `POSTED`.
+
+### 2. Arsitektur Layanan Pembalikan (`JournalReversalService`)
+`JournalReversalService::reverse()` dijalankan melalui `IdempotencyService::execute()` (`endpoint = journals.reverse`) di dalam satu `DB::transaction()`:
+1. Mengunci baris jurnal asal dengan `lockForUpdate()`.
+2. Memastikan jurnal berstatus `POSTED`, bukan jurnal pembalik (`reversal_of_id === null`), dan belum pernah dibalikkan (`reversed_at === null` serta belum ada `reversalJournal`).
+3. Memuat seluruh baris jurnal asal berurutan (`line_number`).
+4. Membuat jurnal pembalik baru bertanggal `reversal_date`, deskripsi memuat nomor asal dan `reason`, `reference_number` merujuk nomor jurnal asal, `reversal_of_id` menunjuk jurnal asal, serta baris dengan `debit` dan `credit` terbalik tepat pada akun COA yang sama.
+5. Memposting jurnal pembalik melalui `JournalPostingService::postWithinTransaction()`, yang otomatis menerapkan `AccountingPeriodGuard` pada `reversal_date`, validasi `JournalValidationService`, penomoran `JRN-YYYY-XXXXXX`, status `POSTED`, dan audit `JOURNAL_POSTED`.
+6. Menyimpan `reversed_at` dan `reversed_by` pada jurnal asal.
+7. Mencatat event `JOURNAL_REVERSED` melalui `JournalAuditService`.
+
+Bila langkah mana pun gagal, seluruh perubahan (jurnal pembalik, penomoran, metadata, audit, dan kunci idempotency) di-rollback secara atomik.
+
+### 3. Struktur Jejak Audit Jurnal (`journal_audit_events`)
+Tabel *append-only* `journal_audit_events` mencatat seluruh peristiwa siklus hidup jurnal:
+- Kolom: `id` (`UUID`), `workspace_id` (`UUID` FK `cascadeOnDelete`), `journal_id` (`UUID`, tanpa cascade delete agar log `JOURNAL_DELETED` tetap bertahan), `event_type` (`JOURNAL_CREATED`, `JOURNAL_UPDATED`, `JOURNAL_DELETED`, `JOURNAL_POSTED`, `JOURNAL_REVERSED`), `actor_id` (`UUID` FK `restrictOnDelete`), `event_timestamp` (`TIMESTAMPTZ`), `metadata` (`JSON` tersanitasi tanpa token/password/secret), `created_at`.
+- `JournalAuditEvent::booted()` memblokir `UPDATE` dan `DELETE` (`LogicException`) agar riwayat audit tidak dapat dimodifikasi atau dihapus lewat layer aplikasi.
+
+### 4. Endpoint API Pembalikan & Respons Detail
+- `POST /api/workspaces/{workspace}/journals/{journal}/reverse` (`auth:sanctum`, `JournalEntryPolicy@reverse`, `OWNER` / `ADMIN` / `MEMBER`; `VIEWER` ditolak `403`):
+  - Body wajib: `reversal_date` (`YYYY-MM-DD`) dan `reason` (3–500 karakter).
+  - Mendukung header `Idempotency-Key` (replay `201 Created` + `X-Idempotent-Replayed: true`; konflik payload/target mengembalikan `409 Conflict`).
+  - Mengembalikan `original_journal` dan `reversal_journal` beserta `journal_number` pembalik.
+- Respons detail/daftar `JournalEntryResource` menyertakan `status`, `derived_state`, `is_reversed`, `is_reversal`, `reversal_of_id`, `original_journal` (ringkasan flat tanpa rekursi), `reversal_journal_id`, `reversal_journal` (ringkasan flat), `reversed_at`, `reversed_by`, `journal_number`, dan `posted_at`.

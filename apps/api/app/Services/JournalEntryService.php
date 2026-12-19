@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\JournalAuditEventType;
 use App\Enums\JournalStatus;
 use App\Models\JournalEntry;
 use App\Models\JournalEntryLine;
@@ -18,6 +19,7 @@ class JournalEntryService
 {
     public function __construct(
         private readonly JournalValidationService $validationService,
+        private readonly JournalAuditService $auditService,
     ) {}
 
     /**
@@ -28,7 +30,7 @@ class JournalEntryService
     {
         $query = JournalEntry::query()
             ->forWorkspace($workspace)
-            ->with(['creator', 'poster'])
+            ->with(['creator', 'poster', 'reverser', 'reverses', 'reversalJournal'])
             ->withCount('lines');
 
         $search = isset($filters['search']) ? trim((string) $filters['search']) : '';
@@ -100,6 +102,21 @@ class JournalEntryService
 
             $this->insertLines($journal, $prepared['lines']);
 
+            $this->auditService->record(
+                workspaceId: $workspace->id,
+                journalId: $journal->id,
+                eventType: JournalAuditEventType::JOURNAL_CREATED,
+                actorId: $actor->id,
+                metadata: [
+                    'journal_date' => $journal->journal_date->format('Y-m-d'),
+                    'description' => $journal->description,
+                    'reference_number' => $journal->reference_number,
+                    'total_debit' => (string) $journal->total_debit,
+                    'total_credit' => (string) $journal->total_credit,
+                    'line_count' => count($prepared['lines']),
+                ],
+            );
+
             Log::info('journal.draft_created', [
                 'workspace_id' => $workspace->id,
                 'journal_entry_id' => $journal->id,
@@ -111,7 +128,7 @@ class JournalEntryService
                 'occurred_at' => now()->toIso8601String(),
             ]);
 
-            return $journal->load(['lines.account', 'creator', 'poster'])->loadCount('lines');
+            return $journal->load(['lines.account', 'creator', 'poster', 'reverser', 'reverses', 'reversalJournal'])->loadCount('lines');
         });
     }
 
@@ -166,6 +183,20 @@ class JournalEntryService
 
             $locked->save();
 
+            $this->auditService->record(
+                workspaceId: $workspace->id,
+                journalId: $locked->id,
+                eventType: JournalAuditEventType::JOURNAL_UPDATED,
+                actorId: $actor->id,
+                metadata: [
+                    'journal_date' => $locked->journal_date->format('Y-m-d'),
+                    'description' => $locked->description,
+                    'reference_number' => $locked->reference_number,
+                    'total_debit' => (string) $locked->total_debit,
+                    'total_credit' => (string) $locked->total_credit,
+                ],
+            );
+
             Log::info('journal.draft_updated', [
                 'workspace_id' => $workspace->id,
                 'journal_entry_id' => $locked->id,
@@ -175,7 +206,7 @@ class JournalEntryService
                 'occurred_at' => now()->toIso8601String(),
             ]);
 
-            return $locked->load(['lines.account', 'creator', 'poster'])->loadCount('lines');
+            return $locked->load(['lines.account', 'creator', 'poster', 'reverser', 'reverses', 'reversalJournal'])->loadCount('lines');
         });
     }
 
@@ -200,7 +231,20 @@ class JournalEntryService
             }
 
             $journalId = $locked->id;
+            $journalDate = $locked->journal_date->format('Y-m-d');
+            $description = $locked->description;
             $locked->delete();
+
+            $this->auditService->record(
+                workspaceId: $workspace->id,
+                journalId: $journalId,
+                eventType: JournalAuditEventType::JOURNAL_DELETED,
+                actorId: $actor->id,
+                metadata: [
+                    'journal_date' => $journalDate,
+                    'description' => $description,
+                ],
+            );
 
             Log::info('journal.draft_deleted', [
                 'workspace_id' => $workspace->id,

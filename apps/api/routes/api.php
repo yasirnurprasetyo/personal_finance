@@ -129,6 +129,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
         ->whereUuid(['workspace', 'journal']);
     Route::post('/workspaces/{workspace}/journals/{journal}/post', [JournalEntryController::class, 'post'])
         ->whereUuid(['workspace', 'journal']);
+    Route::post('/workspaces/{workspace}/journals/{journal}/reverse', [JournalEntryController::class, 'reverse'])
+        ->whereUuid(['workspace', 'journal']);
 });
 
 Route::prefix('v1')->group(function (): void {

@@ -46,6 +46,9 @@ class UpdateJournalRequest extends FormRequest
             'journal_number' => ['prohibited'],
             'posted_by' => ['prohibited'],
             'posted_at' => ['prohibited'],
+            'reversal_of_id' => ['prohibited'],
+            'reversed_by' => ['prohibited'],
+            'reversed_at' => ['prohibited'],
             'workspace_id' => ['prohibited'],
             'created_by' => ['prohibited'],
         ];
