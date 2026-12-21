@@ -80,56 +80,63 @@ class JournalEntryService
      */
     public function createDraft(Workspace $workspace, array $data, User $actor): JournalEntry
     {
+        return DB::transaction(fn (): JournalEntry => $this->createDraftWithinTransaction($workspace, $data, $actor));
+    }
+
+    /**
+     * Buat draft jurnal di dalam transaksi database yang sudah aktif (tanpa nested transaction).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function createDraftWithinTransaction(Workspace $workspace, array $data, User $actor): JournalEntry
+    {
         /** @var array<int, array<string, mixed>> $rawLines */
         $rawLines = $data['lines'] ?? [];
+        $prepared = $this->validationService->validateRawLines($workspace->id, $rawLines);
 
-        return DB::transaction(function () use ($workspace, $data, $rawLines, $actor): JournalEntry {
-            $prepared = $this->validationService->validateRawLines($workspace->id, $rawLines);
+        $journal = JournalEntry::query()->create([
+            'workspace_id' => $workspace->id,
+            'journal_number' => null,
+            'journal_date' => (string) $data['journal_date'],
+            'description' => (string) $data['description'],
+            'reference_number' => $data['reference_number'] ?? null,
+            'status' => JournalStatus::DRAFT,
+            'total_debit' => $prepared['total_debit'],
+            'total_credit' => $prepared['total_credit'],
+            'created_by' => $actor->id,
+            'posted_by' => null,
+            'posted_at' => null,
+        ]);
 
-            $journal = JournalEntry::query()->create([
-                'workspace_id' => $workspace->id,
-                'journal_number' => null,
-                'journal_date' => (string) $data['journal_date'],
-                'description' => (string) $data['description'],
-                'reference_number' => $data['reference_number'] ?? null,
-                'status' => JournalStatus::DRAFT,
-                'total_debit' => $prepared['total_debit'],
-                'total_credit' => $prepared['total_credit'],
-                'created_by' => $actor->id,
-                'posted_by' => null,
-                'posted_at' => null,
-            ]);
+        $this->insertLines($journal, $prepared['lines']);
 
-            $this->insertLines($journal, $prepared['lines']);
-
-            $this->auditService->record(
-                workspaceId: $workspace->id,
-                journalId: $journal->id,
-                eventType: JournalAuditEventType::JOURNAL_CREATED,
-                actorId: $actor->id,
-                metadata: [
-                    'journal_date' => $journal->journal_date->format('Y-m-d'),
-                    'description' => $journal->description,
-                    'reference_number' => $journal->reference_number,
-                    'total_debit' => (string) $journal->total_debit,
-                    'total_credit' => (string) $journal->total_credit,
-                    'line_count' => count($prepared['lines']),
-                ],
-            );
-
-            Log::info('journal.draft_created', [
-                'workspace_id' => $workspace->id,
-                'journal_entry_id' => $journal->id,
+        $this->auditService->record(
+            workspaceId: $workspace->id,
+            journalId: $journal->id,
+            eventType: JournalAuditEventType::JOURNAL_CREATED,
+            actorId: $actor->id,
+            metadata: [
                 'journal_date' => $journal->journal_date->format('Y-m-d'),
-                'total_debit' => $journal->total_debit,
-                'total_credit' => $journal->total_credit,
+                'description' => $journal->description,
+                'reference_number' => $journal->reference_number,
+                'total_debit' => (string) $journal->total_debit,
+                'total_credit' => (string) $journal->total_credit,
                 'line_count' => count($prepared['lines']),
-                'actor_user_id' => $actor->id,
-                'occurred_at' => now()->toIso8601String(),
-            ]);
+            ],
+        );
 
-            return $journal->load(['lines.account', 'creator', 'poster', 'reverser', 'reverses', 'reversalJournal'])->loadCount('lines');
-        });
+        Log::info('journal.draft_created', [
+            'workspace_id' => $workspace->id,
+            'journal_entry_id' => $journal->id,
+            'journal_date' => $journal->journal_date->format('Y-m-d'),
+            'total_debit' => $journal->total_debit,
+            'total_credit' => $journal->total_credit,
+            'line_count' => count($prepared['lines']),
+            'actor_user_id' => $actor->id,
+            'occurred_at' => now()->toIso8601String(),
+        ]);
+
+        return $journal->load(['lines.account', 'creator', 'poster', 'reverser', 'reverses', 'reversalJournal'])->loadCount('lines');
     }
 
     /**

@@ -1,0 +1,11 @@
+<?php
+
+namespace App\Enums;
+
+enum TransactionAuditEventType: string
+{
+    case TRANSACTION_CREATED = 'TRANSACTION_CREATED';
+    case TRANSACTION_UPDATED = 'TRANSACTION_UPDATED';
+    case TRANSACTION_DELETED = 'TRANSACTION_DELETED';
+    case TRANSACTION_POSTED = 'TRANSACTION_POSTED';
+}

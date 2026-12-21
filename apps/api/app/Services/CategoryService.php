@@ -200,6 +200,12 @@ class CategoryService
                 ]);
             }
 
+            if ($locked->transactions()->exists()) {
+                throw ValidationException::withMessages([
+                    'category' => ['Kategori yang sudah digunakan pada transaksi tidak dapat dihapus. Nonaktifkan statusnya sebagai gantinya.'],
+                ]);
+            }
+
             $categoryId = $locked->id;
             $type = $locked->type->value;
             $locked->delete();

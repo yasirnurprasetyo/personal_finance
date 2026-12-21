@@ -546,3 +546,70 @@ Tabel *append-only* `journal_audit_events` mencatat seluruh peristiwa siklus hid
   - Mendukung header `Idempotency-Key` (replay `201 Created` + `X-Idempotent-Replayed: true`; konflik payload/target mengembalikan `409 Conflict`).
   - Mengembalikan `original_journal` dan `reversal_journal` beserta `journal_number` pembalik.
 - Respons detail/daftar `JournalEntryResource` menyertakan `status`, `derived_state`, `is_reversed`, `is_reversal`, `reversal_of_id`, `original_journal` (ringkasan flat tanpa rekursi), `reversal_journal_id`, `reversal_journal` (ringkasan flat), `reversed_at`, `reversed_by`, `journal_number`, dan `posted_at`.
+
+---
+
+## 16. Fondasi Transaksi Keuangan (Phase 7A)
+
+### 1. Arsitektur & Model Data (`financial_transactions`)
+Modul transaksi berfungsi sebagai lapisan bisnis di atas Accounting Engine (`JournalEntryService` & `JournalPostingService`) tanpa menduplikasi logika pembukuan ataupun menyimpan saldo manual:
+- Tabel `financial_transactions`:
+  - `id` (`UUID`, primary key), `workspace_id` (`UUID` FK `cascadeOnDelete`).
+  - `transaction_number` (`VARCHAR(50)`, nullable, format `TRX-YYYY-000001`, unique partial index `(workspace_id, transaction_number) WHERE transaction_number IS NOT NULL`).
+  - `transaction_type` (`INCOME`, `EXPENSE`, `TRANSFER`), `transaction_date` (`DATE`), `amount` (`NUMERIC(20, 2)`, `CHECK (amount > 0)`).
+  - Relasi master data (`ON DELETE RESTRICT`): `category_id`, `cash_bank_account_id`, `source_account_id`, `destination_account_id`, `payment_method_id`, `related_party_id`.
+  - Relasi jurnal (`ON DELETE RESTRICT`, partial unique index `WHERE journal_entry_id IS NOT NULL`): `journal_entry_id`.
+  - `description`, `reference_number`, `status` (`DRAFT`, `POSTED`), `created_by`, `posted_by`, `posted_at`, `created_at`, `updated_at`.
+- Penomoran independen menggunakan `transaction_sequences` (`UNIQUE (workspace_id, year)`) via `TransactionNumberGenerator` dengan `insertOrIgnore` + `lockForUpdate()`. Nomor dibuat saat pembuatan draft sehingga penghapusan draft maupun concurrency tidak pernah memicu nomor duplikat dan tidak berbenturan dengan seri jurnal `JRN-YYYY-000001`.
+- Jejak audit transaksi disimpan secara *append-only* pada `transaction_audit_events` (`TRANSACTION_CREATED`, `TRANSACTION_UPDATED`, `TRANSACTION_DELETED`, `TRANSACTION_POSTED`) melalui `TransactionAuditService`.
+
+### 2. Siklus Hidup & Integrasi Accounting Engine
+- **Draft (`DRAFT`)**: Dapat dibuat, dilihat, diubah, dan dihapus (`FinancialTransactionService`). Draft tidak menghasilkan entri jurnal dan tidak memengaruhi saldo akuntansi.
+- **Posting (`TransactionPostingService::post()`)**: Berjalan melalui `IdempotencyService::execute()` (`endpoint = transactions.post`) di dalam satu `DB::transaction()` flat (tanpa nested transaction):
+  1. Mengunci baris transaksi (`lockForUpdate()`) dan memverifikasi `status === DRAFT` serta `journal_entry_id === null`.
+  2. Memvalidasi ulang seluruh master data via `TransactionValidationService`.
+  3. Membangun 2 baris jurnal sesuai pemetaan dan memanggil `JournalEntryService::createDraftWithinTransaction()`.
+  4. Memposting jurnal melalui `JournalPostingService::postWithinTransaction()` (menjalankan `AccountingPeriodGuard`, validasi keseimbangan eksak `DecimalAmount`, penomoran `JRN-YYYY-XXXXXX`, status `POSTED`, serta audit jurnal `JOURNAL_CREATED` & `JOURNAL_POSTED`).
+  5. Menautkan `journal_entry_id`, menetapkan `status = POSTED`, `posted_by`, `posted_at`, serta menulis audit `TRANSACTION_POSTED`.
+- **Imutabilitas**: Transaksi berstatus `POSTED` ditolak untuk edit/hapus baik di `FinancialTransactionService` (`422`) maupun di hook `FinancialTransaction::booted()` (`LogicException`). Koreksi transaksi `POSTED` dilakukan dengan membalikkan jurnal tertaut melalui Phase 6C tanpa mengubah transaksi asal.
+
+### 3. Pemetaan Jurnal per Jenis Transaksi
+| Jenis Transaksi | Debit (COA) | Kredit (COA) | Aturan Utama |
+| :--- | :--- | :--- | :--- |
+| **INCOME** | COA `ASSET` dari `cash_bank_account_id` | COA `INCOME` dari `category_id` | Kategori aktif `INCOME` tertaut COA `INCOME`, Kas/Bank aktif, Metode Pembayaran aktif, Pihak Terkait opsional |
+| **EXPENSE** | COA `EXPENSE` dari `category_id` | COA `ASSET` dari `cash_bank_account_id` | Kategori aktif `EXPENSE` tertaut COA `EXPENSE`, Kas/Bank aktif, Metode Pembayaran aktif, Pihak Terkait opsional |
+| **TRANSFER** | COA `ASSET` dari `destination_account_id` | COA `ASSET` dari `source_account_id` | Kedua akun Kas/Bank aktif & berbeda (`source <> destination`), tanpa kategori `INCOME`/`EXPENSE`, tidak memengaruhi total aset maupun laba/rugi |
+
+### 4. Endpoint API Transaksi (`apps/api/routes/api.php`)
+Seluruh endpoint dilindungi `auth:sanctum`, terikat `{workspace}`, dan menerapkan `FinancialTransactionPolicy` (`OWNER`, `ADMIN`, `MEMBER` dapat mengelola & memposting; `VIEWER` bersifat baca-saja; lintas workspace ditolak `403`/`404`):
+- `GET /api/workspaces/{workspace}/transactions/income` & `POST /api/workspaces/{workspace}/transactions/income`
+- `GET /api/workspaces/{workspace}/transactions/expense` & `POST /api/workspaces/{workspace}/transactions/expense`
+- `GET /api/workspaces/{workspace}/transactions/transfer` & `POST /api/workspaces/{workspace}/transactions/transfer`
+- `GET /api/workspaces/{workspace}/transactions/{transaction}` — Detail transaksi beserta relasi master data (nomor rekening di-masking) & ringkasan jurnal tertaut.
+- `PUT /api/workspaces/{workspace}/transactions/{transaction}` — Pembaruan draft transaksi.
+- `DELETE /api/workspaces/{workspace}/transactions/{transaction}` — Penghapusan draft transaksi.
+- `POST /api/workspaces/{workspace}/transactions/{transaction}/post` — Posting atomik transaksi (mendukung header `Idempotency-Key` dengan replay `X-Idempotent-Replayed: true` dan `409 Conflict` bila payload berbeda).
+
+Contoh payload:
+```json
+// POST /api/workspaces/{workspace}/transactions/income
+{
+  "transaction_date": "2026-12-21",
+  "amount": "2500000.75",
+  "category_id": "<uuid-kategori-income>",
+  "cash_bank_account_id": "<uuid-kas-bank>",
+  "payment_method_id": "<uuid-metode-pembayaran>",
+  "related_party_id": "<uuid-opsional>",
+  "description": "Pembayaran proyek Desember",
+  "reference_number": "INV-2026-12"
+}
+
+// POST /api/workspaces/{workspace}/transactions/transfer
+{
+  "transaction_date": "2026-12-21",
+  "amount": "500000.00",
+  "source_account_id": "<uuid-kas-asal>",
+  "destination_account_id": "<uuid-bank-tujuan>",
+  "description": "Setor tunai ke bank"
+}
+```

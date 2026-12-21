@@ -14,16 +14,18 @@ class MasterDataUsageChecker
 {
     public function isCashBankAccountUsed(CashBankAccount $account): bool
     {
-        return false;
+        return $account->directTransactions()->exists()
+            || $account->outgoingTransfers()->exists()
+            || $account->incomingTransfers()->exists();
     }
 
     public function isRelatedPartyUsed(RelatedParty $party): bool
     {
-        return false;
+        return $party->transactions()->exists();
     }
 
     public function isPaymentMethodUsed(PaymentMethod $method): bool
     {
-        return false;
+        return $method->transactions()->exists();
     }
 }

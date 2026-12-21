@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CashBankAccountController;
 use App\Http\Controllers\Api\CategoryController;
+use App\Http\Controllers\Api\FinancialTransactionController;
 use App\Http\Controllers\Api\JournalEntryController;
 use App\Http\Controllers\Api\PaymentMethodController;
 use App\Http\Controllers\Api\RelatedPartyController;
@@ -131,6 +132,30 @@ Route::middleware('auth:sanctum')->group(function (): void {
         ->whereUuid(['workspace', 'journal']);
     Route::post('/workspaces/{workspace}/journals/{journal}/reverse', [JournalEntryController::class, 'reverse'])
         ->whereUuid(['workspace', 'journal']);
+
+    Route::get('/workspaces/{workspace}/transactions/income', [FinancialTransactionController::class, 'indexIncome'])
+        ->whereUuid('workspace');
+    Route::post('/workspaces/{workspace}/transactions/income', [FinancialTransactionController::class, 'storeIncome'])
+        ->whereUuid('workspace');
+
+    Route::get('/workspaces/{workspace}/transactions/expense', [FinancialTransactionController::class, 'indexExpense'])
+        ->whereUuid('workspace');
+    Route::post('/workspaces/{workspace}/transactions/expense', [FinancialTransactionController::class, 'storeExpense'])
+        ->whereUuid('workspace');
+
+    Route::get('/workspaces/{workspace}/transactions/transfer', [FinancialTransactionController::class, 'indexTransfer'])
+        ->whereUuid('workspace');
+    Route::post('/workspaces/{workspace}/transactions/transfer', [FinancialTransactionController::class, 'storeTransfer'])
+        ->whereUuid('workspace');
+
+    Route::get('/workspaces/{workspace}/transactions/{transaction}', [FinancialTransactionController::class, 'show'])
+        ->whereUuid(['workspace', 'transaction']);
+    Route::put('/workspaces/{workspace}/transactions/{transaction}', [FinancialTransactionController::class, 'update'])
+        ->whereUuid(['workspace', 'transaction']);
+    Route::delete('/workspaces/{workspace}/transactions/{transaction}', [FinancialTransactionController::class, 'destroy'])
+        ->whereUuid(['workspace', 'transaction']);
+    Route::post('/workspaces/{workspace}/transactions/{transaction}/post', [FinancialTransactionController::class, 'post'])
+        ->whereUuid(['workspace', 'transaction']);
 });
 
 Route::prefix('v1')->group(function (): void {

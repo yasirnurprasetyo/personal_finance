@@ -6,6 +6,7 @@ use App\Contracts\AccountingPeriodGuard;
 use App\Models\Account;
 use App\Models\CashBankAccount;
 use App\Models\Category;
+use App\Models\FinancialTransaction;
 use App\Models\JournalEntry;
 use App\Models\PaymentMethod;
 use App\Models\RelatedParty;
@@ -14,6 +15,7 @@ use App\Models\WorkspaceMember;
 use App\Policies\AccountPolicy;
 use App\Policies\CashBankAccountPolicy;
 use App\Policies\CategoryPolicy;
+use App\Policies\FinancialTransactionPolicy;
 use App\Policies\JournalEntryPolicy;
 use App\Policies\PaymentMethodPolicy;
 use App\Policies\RelatedPartyPolicy;
@@ -50,6 +52,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(RelatedParty::class, RelatedPartyPolicy::class);
         Gate::policy(PaymentMethod::class, PaymentMethodPolicy::class);
         Gate::policy(JournalEntry::class, JournalEntryPolicy::class);
+        Gate::policy(FinancialTransaction::class, FinancialTransactionPolicy::class);
 
         RateLimiter::for('login', function (Request $request): Limit {
             $email = Str::transliterate(Str::lower((string) $request->input('email')));

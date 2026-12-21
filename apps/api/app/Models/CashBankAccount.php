@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Master data akun Kas & Bank yang tertaut ke akun COA bertipe ASSET.
@@ -56,6 +57,30 @@ class CashBankAccount extends Model
     public function linkedCoa(): BelongsTo
     {
         return $this->belongsTo(Account::class, 'linked_coa_id');
+    }
+
+    /**
+     * @return HasMany<FinancialTransaction, $this>
+     */
+    public function directTransactions(): HasMany
+    {
+        return $this->hasMany(FinancialTransaction::class, 'cash_bank_account_id');
+    }
+
+    /**
+     * @return HasMany<FinancialTransaction, $this>
+     */
+    public function outgoingTransfers(): HasMany
+    {
+        return $this->hasMany(FinancialTransaction::class, 'source_account_id');
+    }
+
+    /**
+     * @return HasMany<FinancialTransaction, $this>
+     */
+    public function incomingTransfers(): HasMany
+    {
+        return $this->hasMany(FinancialTransaction::class, 'destination_account_id');
     }
 
     /**

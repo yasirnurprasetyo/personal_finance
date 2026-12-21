@@ -68,6 +68,14 @@ class Category extends Model
     }
 
     /**
+     * @return HasMany<FinancialTransaction, $this>
+     */
+    public function transactions(): HasMany
+    {
+        return $this->hasMany(FinancialTransaction::class, 'category_id');
+    }
+
+    /**
      * Batasi query kategori hanya pada workspace tertentu.
      *
      * @param  Builder<Category>  $query

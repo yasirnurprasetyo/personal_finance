@@ -143,6 +143,14 @@ class JournalEntry extends Model
         return $this->hasMany(JournalAuditEvent::class, 'journal_id')->orderBy('event_timestamp');
     }
 
+    /**
+     * @return HasOne<FinancialTransaction, $this>
+     */
+    public function financialTransaction(): HasOne
+    {
+        return $this->hasOne(FinancialTransaction::class, 'journal_entry_id');
+    }
+
     public function isDraft(): bool
     {
         return $this->status === JournalStatus::DRAFT;
