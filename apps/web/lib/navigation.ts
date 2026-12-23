@@ -1,7 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
   ArrowLeftRight,
-  BookOpen,
   Database,
   FileBarChart2,
   LayoutDashboard,
@@ -46,20 +45,15 @@ export const navigationGroups: NavGroup[] = [
         label: "Transaksi",
         href: "/transactions",
         icon: ArrowLeftRight,
-        description: "Pencatatan pemasukan, pengeluaran, dan transfer antar akun.",
+        description:
+          "Pencatatan pemasukan, pengeluaran, transfer antar akun, dan jurnal umum.",
         children: [
-          { label: "Semua Transaksi", href: "/transactions" },
-          { label: "Pemasukan", href: "/transactions?jenis=pemasukan" },
-          { label: "Pengeluaran", href: "/transactions?jenis=pengeluaran" },
-          { label: "Transfer", href: "/transactions?jenis=transfer" },
+          { label: "Pemasukan", href: "/transactions/income" },
+          { label: "Pengeluaran", href: "/transactions/expense" },
+          { label: "Transfer", href: "/transactions/transfer" },
+          { label: "Jurnal Umum", href: "/journals" },
+          { label: "Daftar Transaksi", href: "/transactions" },
         ],
-      },
-      {
-        id: "journals",
-        label: "Jurnal Umum",
-        href: "/journals",
-        icon: BookOpen,
-        description: "Pencatatan entri jurnal double-entry secara langsung dan penyesuaian.",
       },
       {
         id: "master-data",
@@ -136,6 +130,13 @@ export const allNavItems: NavItem[] = navigationGroups.flatMap(
 
 export function findNavItemByPath(pathname: string): NavItem | undefined {
   return allNavItems.find(
-    (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
+    (item) =>
+      pathname === item.href ||
+      pathname.startsWith(`${item.href}/`) ||
+      Boolean(
+        item.children?.some(
+          (sub) => pathname === sub.href || pathname.startsWith(`${sub.href}/`),
+        ),
+      ),
   );
 }

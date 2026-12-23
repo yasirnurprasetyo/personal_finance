@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM"],
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "noUncheckedIndexedAccess": true,
+    "outDir": "/tmp/web-test-dist",
+    "rootDir": "."
+  },
+  "include": [
+    "lib/env.ts",
+    "lib/format.ts",
+    "lib/roles.ts",
+    "lib/transactions.ts",
+    "types/**/*.ts",
+    "tests/**/*.ts"
+  ]
+}

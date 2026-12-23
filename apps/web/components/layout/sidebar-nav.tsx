@@ -26,7 +26,13 @@ export function SidebarNav({
 
   const isItemActive = React.useCallback(
     (item: NavItem) =>
-      pathname === item.href || pathname.startsWith(`${item.href}/`),
+      pathname === item.href ||
+      pathname.startsWith(`${item.href}/`) ||
+      Boolean(
+        item.children?.some(
+          (sub) => pathname === sub.href || pathname.startsWith(`${sub.href}/`),
+        ),
+      ),
     [pathname],
   );
 
@@ -157,8 +163,14 @@ export function SidebarNav({
                       <ul className="ml-4 mt-1 space-y-0.5 border-l border-border pl-4">
                         {item.children?.map((subItem) => {
                           const subActive =
-                            pathname === subItem.href ||
-                            pathname.startsWith(`${subItem.href}/`);
+                            subItem.href === "/transactions"
+                              ? pathname === "/transactions" ||
+                                (pathname.startsWith("/transactions/") &&
+                                  !pathname.startsWith("/transactions/income") &&
+                                  !pathname.startsWith("/transactions/expense") &&
+                                  !pathname.startsWith("/transactions/transfer"))
+                              : pathname === subItem.href ||
+                                pathname.startsWith(`${subItem.href}/`);
                           return (
                             <li key={subItem.href}>
                               <Link

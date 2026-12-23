@@ -30,6 +30,18 @@ import type {
   RelatedPartyResponse,
 } from "@/types/master-data";
 import type {
+  IncomeExpenseTransactionPayload,
+  JournalListResponse,
+  JournalPayload,
+  JournalResponse,
+  ListJournalsParams,
+  ListTransactionsParams,
+  TransactionListResponse,
+  TransactionResponse,
+  TransferTransactionPayload,
+  UpdateTransactionPayload,
+} from "@/types/transaction";
+import type {
   CreateWorkspacePayload,
   CurrentWorkspaceResponse,
   TransferOwnershipPayload,
@@ -100,6 +112,17 @@ interface RequestOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
   requiresCsrf?: boolean;
   workspaceId?: string | null;
+  idempotencyKey?: string;
+}
+
+export function generateIdempotencyKey(): string {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
 let activeWorkspaceHeaderId: string | null = null;
@@ -140,6 +163,7 @@ export async function apiRequest<T>(
     method = "GET",
     requiresCsrf = false,
     workspaceId,
+    idempotencyKey,
     ...rest
   } = options;
 
@@ -168,6 +192,7 @@ export async function apiRequest<T>(
         ...(effectiveWorkspaceId
           ? { "X-Workspace-Id": effectiveWorkspaceId }
           : {}),
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
         ...headers,
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -756,6 +781,254 @@ export async function deletePaymentMethodRequest(
       method: "DELETE",
       requiresCsrf: true,
       workspaceId,
+    },
+  );
+}
+
+// --- Phase 7A: Financial Transactions ---
+
+function buildTransactionListQuery(params: ListTransactionsParams): string {
+  return buildQueryString({
+    search: params.search,
+    status: params.status,
+    date_from: params.date_from,
+    date_to: params.date_to,
+    sort_by: params.sort_by,
+    sort_direction: params.sort_direction,
+    page: params.page,
+    per_page: params.per_page,
+  });
+}
+
+export async function listIncomeTransactionsRequest(
+  workspaceId: string,
+  params: ListTransactionsParams = {},
+  signal?: AbortSignal,
+): Promise<TransactionListResponse> {
+  return apiRequest<TransactionListResponse>(
+    `/api/workspaces/${workspaceId}/transactions/income${buildTransactionListQuery(params)}`,
+    { workspaceId, signal },
+  );
+}
+
+export async function createIncomeTransactionRequest(
+  workspaceId: string,
+  payload: IncomeExpenseTransactionPayload,
+): Promise<TransactionResponse> {
+  return apiRequest<TransactionResponse>(
+    `/api/workspaces/${workspaceId}/transactions/income`,
+    {
+      method: "POST",
+      body: payload,
+      requiresCsrf: true,
+      workspaceId,
+    },
+  );
+}
+
+export async function listExpenseTransactionsRequest(
+  workspaceId: string,
+  params: ListTransactionsParams = {},
+  signal?: AbortSignal,
+): Promise<TransactionListResponse> {
+  return apiRequest<TransactionListResponse>(
+    `/api/workspaces/${workspaceId}/transactions/expense${buildTransactionListQuery(params)}`,
+    { workspaceId, signal },
+  );
+}
+
+export async function createExpenseTransactionRequest(
+  workspaceId: string,
+  payload: IncomeExpenseTransactionPayload,
+): Promise<TransactionResponse> {
+  return apiRequest<TransactionResponse>(
+    `/api/workspaces/${workspaceId}/transactions/expense`,
+    {
+      method: "POST",
+      body: payload,
+      requiresCsrf: true,
+      workspaceId,
+    },
+  );
+}
+
+export async function listTransferTransactionsRequest(
+  workspaceId: string,
+  params: ListTransactionsParams = {},
+  signal?: AbortSignal,
+): Promise<TransactionListResponse> {
+  return apiRequest<TransactionListResponse>(
+    `/api/workspaces/${workspaceId}/transactions/transfer${buildTransactionListQuery(params)}`,
+    { workspaceId, signal },
+  );
+}
+
+export async function createTransferTransactionRequest(
+  workspaceId: string,
+  payload: TransferTransactionPayload,
+): Promise<TransactionResponse> {
+  return apiRequest<TransactionResponse>(
+    `/api/workspaces/${workspaceId}/transactions/transfer`,
+    {
+      method: "POST",
+      body: payload,
+      requiresCsrf: true,
+      workspaceId,
+    },
+  );
+}
+
+export async function getTransactionRequest(
+  workspaceId: string,
+  transactionId: string,
+  signal?: AbortSignal,
+): Promise<TransactionResponse> {
+  return apiRequest<TransactionResponse>(
+    `/api/workspaces/${workspaceId}/transactions/${transactionId}`,
+    { workspaceId, signal },
+  );
+}
+
+export async function updateTransactionRequest(
+  workspaceId: string,
+  transactionId: string,
+  payload: UpdateTransactionPayload,
+): Promise<TransactionResponse> {
+  return apiRequest<TransactionResponse>(
+    `/api/workspaces/${workspaceId}/transactions/${transactionId}`,
+    {
+      method: "PUT",
+      body: payload,
+      requiresCsrf: true,
+      workspaceId,
+    },
+  );
+}
+
+export async function deleteTransactionRequest(
+  workspaceId: string,
+  transactionId: string,
+): Promise<{ message: string }> {
+  return apiRequest<{ message: string }>(
+    `/api/workspaces/${workspaceId}/transactions/${transactionId}`,
+    {
+      method: "DELETE",
+      requiresCsrf: true,
+      workspaceId,
+    },
+  );
+}
+
+export async function postTransactionRequest(
+  workspaceId: string,
+  transactionId: string,
+  idempotencyKey?: string,
+): Promise<TransactionResponse> {
+  return apiRequest<TransactionResponse>(
+    `/api/workspaces/${workspaceId}/transactions/${transactionId}/post`,
+    {
+      method: "POST",
+      body: {},
+      requiresCsrf: true,
+      workspaceId,
+      idempotencyKey,
+    },
+  );
+}
+
+// --- Phase 6A & 6B: General Journals ---
+
+export async function listJournalsRequest(
+  workspaceId: string,
+  params: ListJournalsParams = {},
+  signal?: AbortSignal,
+): Promise<JournalListResponse> {
+  const query = buildQueryString({
+    search: params.search,
+    status: params.status,
+    date_from: params.date_from,
+    date_to: params.date_to,
+    sort_by: params.sort_by,
+    sort_direction: params.sort_direction,
+    page: params.page,
+    per_page: params.per_page,
+  });
+
+  return apiRequest<JournalListResponse>(
+    `/api/workspaces/${workspaceId}/journals${query}`,
+    { workspaceId, signal },
+  );
+}
+
+export async function getJournalRequest(
+  workspaceId: string,
+  journalId: string,
+  signal?: AbortSignal,
+): Promise<JournalResponse> {
+  return apiRequest<JournalResponse>(
+    `/api/workspaces/${workspaceId}/journals/${journalId}`,
+    { workspaceId, signal },
+  );
+}
+
+export async function createJournalRequest(
+  workspaceId: string,
+  payload: JournalPayload,
+): Promise<JournalResponse> {
+  return apiRequest<JournalResponse>(
+    `/api/workspaces/${workspaceId}/journals`,
+    {
+      method: "POST",
+      body: payload,
+      requiresCsrf: true,
+      workspaceId,
+    },
+  );
+}
+
+export async function updateJournalRequest(
+  workspaceId: string,
+  journalId: string,
+  payload: Partial<JournalPayload>,
+): Promise<JournalResponse> {
+  return apiRequest<JournalResponse>(
+    `/api/workspaces/${workspaceId}/journals/${journalId}`,
+    {
+      method: "PUT",
+      body: payload,
+      requiresCsrf: true,
+      workspaceId,
+    },
+  );
+}
+
+export async function deleteJournalRequest(
+  workspaceId: string,
+  journalId: string,
+): Promise<{ message: string }> {
+  return apiRequest<{ message: string }>(
+    `/api/workspaces/${workspaceId}/journals/${journalId}`,
+    {
+      method: "DELETE",
+      requiresCsrf: true,
+      workspaceId,
+    },
+  );
+}
+
+export async function postJournalRequest(
+  workspaceId: string,
+  journalId: string,
+  idempotencyKey?: string,
+): Promise<JournalResponse> {
+  return apiRequest<JournalResponse>(
+    `/api/workspaces/${workspaceId}/journals/${journalId}/post`,
+    {
+      method: "POST",
+      body: {},
+      requiresCsrf: true,
+      workspaceId,
+      idempotencyKey,
     },
   );
 }

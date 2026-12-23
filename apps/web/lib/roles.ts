@@ -1,4 +1,4 @@
-import type { WorkspaceRole } from "@/types/workspace";
+import type { WorkspaceRole } from "../types/workspace";
 
 export interface WorkspaceRoleMeta {
   role: WorkspaceRole;
@@ -191,7 +191,7 @@ export const ROLE_PERMISSION_MATRIX: RolePermissionRow[] = [
 ];
 
 export function getWorkspaceRoleLabel(role: WorkspaceRole): string {
-  return WORKSPACE_ROLE_META[role].label;
+  return WORKSPACE_ROLE_META[role]?.label ?? role;
 }
 
 export function canActorViewMembers(role: WorkspaceRole | null | undefined): boolean {
@@ -202,6 +202,12 @@ export function canActorManageMasterData(
   role: WorkspaceRole | null | undefined,
 ): boolean {
   return role === "OWNER" || role === "ADMIN";
+}
+
+export function canActorManageTransactions(
+  role: WorkspaceRole | null | undefined,
+): boolean {
+  return role === "OWNER" || role === "ADMIN" || role === "MEMBER";
 }
 
 export function getAllowedTargetRolesForActor(

@@ -613,3 +613,30 @@ Contoh payload:
   "description": "Setor tunai ke bank"
 }
 ```
+
+---
+
+## 17. Arsitektur Frontend Manajemen Transaksi & Jurnal Umum (Phase 7B)
+
+Antarmuka manajemen transaksi berada pada aplikasi Next.js App Router (`apps/web`) dengan bahasa Indonesia penuh, format mata uang IDR (`id-ID`), format tanggal `DD/MM/YYYY`, dan zona waktu `Asia/Jakarta`:
+
+### 1. Navigasi & Rute Transaksi (`apps/web/lib/navigation.ts`)
+Grup menu **Transaksi** pada sidebar menyajikan lima sub-menu utama:
+- **Pemasukan** (`/transactions/income`) — Form pencatatan transaksi `INCOME` menggunakan kategori bertipe `INCOME`, akun Kas & Bank aktif, metode pembayaran aktif, dan pihak terkait opsional.
+- **Pengeluaran** (`/transactions/expense`) — Form pencatatan transaksi `EXPENSE` menggunakan kategori bertipe `EXPENSE`, akun Kas & Bank aktif, metode pembayaran aktif, dan pihak terkait opsional.
+- **Transfer** (`/transactions/transfer`) — Form pemindahan dana antar akun Kas & Bank aktif dalam workspace yang sama (memvalidasi `source_account_id !== destination_account_id` dan jumlah `> 0`, tanpa kolom kategori pemasukan/pengeluaran).
+- **Jurnal Umum** (`/journals`) — Daftar jurnal manual & jurnal otomatis transaksi beserta form buat/edit draft jurnal double-entry (`JournalLinesEditor`), indikator keseimbangan `Seimbang` / `Belum Seimbang`, detail baris jurnal modal (`?detail=<journal_id>`), serta metadata jurnal pembalik (`Dibalikkan` / `Pembalik`).
+- **Daftar Transaksi** (`/transactions`) & **Detail Transaksi** (`/transactions/[id]`) — Tabel ber-tab (`Pemasukan`, `Pengeluaran`, `Transfer`) dengan pencarian, filter status (`DRAFT`/`POSTED`), rentang tanggal, paginasi, aksi cepat `Posting` & `Hapus`, serta halaman detail transaksi (`TransactionDetailView`) yang menautkan ke jurnal terposting.
+
+### 2. Penanganan Input Mata Uang & Presisi Desimal (`apps/web/lib/format.ts`, `apps/web/lib/transactions.ts`)
+- Komponen `CurrencyInput` memformat tampilan Rupiah dan menyimpan nilai string desimal yang valid untuk dikirim ke backend.
+- Perhitungan subtotal, total debit, total kredit, selisih jurnal (`calculateJournalBalance`), dan perbandingan jumlah (`> 0`, `totalDebit === totalCredit`) memakai aritmetika `BigInt` berbasis sen (`parseDecimalToCents`, `sumDecimalStrings`, `diffDecimalStrings`, `compareDecimalStrings`) sehingga bebas error pembulatan floating-point JavaScript.
+
+### 3. Integrasi API, Konfirmasi Posting & Idempotensi (`apps/web/lib/api-client.ts`)
+- Seluruh permintaan data melalui `useWorkspaceQuery` yang membatalkan request lama (`AbortController`) dan membersihkan cache state secara instan saat workspace aktif berganti.
+- Aksi `Simpan Draft` memanggil `POST` / `PUT` tanpa memposting jurnal, sedangkan `Simpan dan Posting` / `Posting Jurnal` selalu menampilkan `PostingConfirmationDialog` dan mengirimkan header `Idempotency-Key` (`generateIdempotencyKey()`) agar pengulangan request akibat retry jaringan aman dan tidak menimbulkan posting ganda.
+- Penanganan status `401` memicu `refreshUser()`, sedangkan error validasi `422` dan konflik `409` ditampilkan langsung dalam bahasa Indonesia.
+
+### 4. Perilaku UI Berbasis Peran / RBAC (`apps/web/lib/roles.ts`)
+- `canActorManageTransactions(role)` mengizinkan `OWNER`, `ADMIN`, dan `MEMBER` untuk membuat transaksi/jurnal, mengubah draft, menghapus draft, serta melakukan posting.
+- `VIEWER` bersifat baca-saja: tombol buat transaksi/jurnal, edit draft, hapus draft, dan posting disembunyikan/dinonaktifkan, dan akses langsung ke rute formulir menampilkan pemberitahuan baca-saja (otorisasi akhir tetap ditegakkan oleh policy backend).

@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
+    "test": "rm -rf /tmp/web-test-dist && tsc -p tsconfig.test.json && node --test /tmp/web-test-dist/tests/*.test.js",
     "format": "prettier --check ."
   },
   "dependencies": {
