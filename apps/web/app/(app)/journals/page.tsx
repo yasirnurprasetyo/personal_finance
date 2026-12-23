@@ -115,6 +115,7 @@ function mapJournalToLinesInput(
 function JournalsPageContent() {
   const searchParams = useSearchParams();
   const detailQueryId = searchParams.get("detail");
+  const editQueryId = searchParams.get("edit");
 
   const { refreshUser } = useAuth();
   const { currentWorkspace } = useWorkspace();
@@ -174,6 +175,20 @@ function JournalsPageContent() {
       setDetailJournalId(detailQueryId);
     }
   }, [detailQueryId]);
+
+  const handledEditQueryRef = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (
+      editQueryId &&
+      currentWorkspace?.id &&
+      canManage &&
+      handledEditQueryRef.current !== `${currentWorkspace.id}:${editQueryId}`
+    ) {
+      handledEditQueryRef.current = `${currentWorkspace.id}:${editQueryId}`;
+      void openEditForm({ id: editQueryId, status: "DRAFT" } as JournalEntry);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editQueryId, currentWorkspace?.id, canManage]);
 
   React.useEffect(() => {
     const handle = window.setTimeout(() => {

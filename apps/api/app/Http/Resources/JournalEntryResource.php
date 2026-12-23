@@ -70,6 +70,15 @@ class JournalEntryResource extends JsonResource
                 'id' => $this->reverser->id,
                 'name' => $this->reverser->name,
             ] : null),
+            'reversal_reason' => $this->when(
+                $this->relationLoaded('reversalAuditEvent') || $this->relationLoaded('reversalJournal'),
+                fn (): ?string => $this->reversalReason(),
+            ),
+            'financial_transaction' => $this->whenLoaded('financialTransaction', fn (): ?array => $this->financialTransaction !== null ? [
+                'id' => $this->financialTransaction->id,
+                'transaction_number' => $this->financialTransaction->transaction_number,
+                'transaction_type' => $this->financialTransaction->transaction_type->value,
+            ] : null),
             'lines_count' => $this->whenCounted('lines'),
             'lines' => $this->whenLoaded('lines', fn () => JournalEntryLineResource::collection($this->lines)),
             'created_at' => $this->created_at?->toIso8601String(),

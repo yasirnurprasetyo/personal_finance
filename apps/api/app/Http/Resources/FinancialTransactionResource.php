@@ -53,17 +53,52 @@ class FinancialTransactionResource extends JsonResource
                 'party_type' => $this->relatedParty->party_type->value,
             ] : null),
             'journal_entry_id' => $this->journal_entry_id,
-            'journal_entry' => $this->whenLoaded('journalEntry', fn (): ?array => $this->journalEntry !== null ? [
-                'id' => $this->journalEntry->id,
-                'journal_number' => $this->journalEntry->journal_number,
-                'journal_date' => $this->journalEntry->journal_date->format('Y-m-d'),
-                'status' => $this->journalEntry->status->value,
-                'derived_state' => $this->journalEntry->derivedState(),
-                'is_reversed' => $this->journalEntry->isReversed(),
-                'total_debit' => (string) $this->journalEntry->total_debit,
-                'total_credit' => (string) $this->journalEntry->total_credit,
-                'posted_at' => $this->journalEntry->posted_at?->toIso8601String(),
-            ] : null),
+            'journal_entry' => $this->whenLoaded('journalEntry', function (): ?array {
+                if ($this->journalEntry === null) {
+                    return null;
+                }
+
+                $journal = $this->journalEntry;
+
+                return [
+                    'id' => $journal->id,
+                    'journal_number' => $journal->journal_number,
+                    'journal_date' => $journal->journal_date->format('Y-m-d'),
+                    'description' => $journal->description,
+                    'reference_number' => $journal->reference_number,
+                    'status' => $journal->status->value,
+                    'status_label' => $journal->status->label(),
+                    'derived_state' => $journal->derivedState(),
+                    'is_reversed' => $journal->isReversed(),
+                    'is_reversal' => $journal->isReversal(),
+                    'total_debit' => (string) $journal->total_debit,
+                    'total_credit' => (string) $journal->total_credit,
+                    'posted_at' => $journal->posted_at?->toIso8601String(),
+                    'reversed_at' => $journal->reversed_at?->toIso8601String(),
+                    'reversed_by' => $journal->reversed_by,
+                    'reverser' => $journal->relationLoaded('reverser') && $journal->reverser !== null ? [
+                        'id' => $journal->reverser->id,
+                        'name' => $journal->reverser->name,
+                    ] : null,
+                    'reversal_journal_id' => $journal->relationLoaded('reversalJournal')
+                        ? $journal->reversalJournal?->id
+                        : null,
+                    'reversal_journal' => $journal->relationLoaded('reversalJournal') && $journal->reversalJournal !== null ? [
+                        'id' => $journal->reversalJournal->id,
+                        'journal_number' => $journal->reversalJournal->journal_number,
+                        'journal_date' => $journal->reversalJournal->journal_date->format('Y-m-d'),
+                        'description' => $journal->reversalJournal->description,
+                        'status' => $journal->reversalJournal->status->value,
+                        'posted_at' => $journal->reversalJournal->posted_at?->toIso8601String(),
+                    ] : null,
+                    'reversal_reason' => ($journal->relationLoaded('reversalAuditEvent') || $journal->relationLoaded('reversalJournal'))
+                        ? $journal->reversalReason()
+                        : null,
+                    'lines' => $journal->relationLoaded('lines')
+                        ? JournalEntryLineResource::collection($journal->lines)->resolve()
+                        : null,
+                ];
+            }),
             'description' => $this->description,
             'reference_number' => $this->reference_number,
             'created_by' => $this->created_by,

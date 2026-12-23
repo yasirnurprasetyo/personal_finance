@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\JournalAuditEventType;
 use App\Enums\JournalStatus;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -144,6 +145,18 @@ class JournalEntry extends Model
     }
 
     /**
+     * Event audit pembalikan jurnal (jika ada) untuk mengekstrak alasan pembalikan.
+     *
+     * @return HasOne<JournalAuditEvent, $this>
+     */
+    public function reversalAuditEvent(): HasOne
+    {
+        return $this->hasOne(JournalAuditEvent::class, 'journal_id')
+            ->where('event_type', JournalAuditEventType::JOURNAL_REVERSED->value)
+            ->latestOfMany('event_timestamp');
+    }
+
+    /**
      * @return HasOne<FinancialTransaction, $this>
      */
     public function financialTransaction(): HasOne
@@ -182,6 +195,24 @@ class JournalEntry extends Model
     public function derivedState(): ?string
     {
         return $this->isReversed() ? 'DIBALIKKAN' : null;
+    }
+
+    public function reversalReason(): ?string
+    {
+        if ($this->relationLoaded('reversalAuditEvent') && $this->reversalAuditEvent !== null) {
+            $reason = $this->reversalAuditEvent->metadata['reason'] ?? null;
+            if (is_string($reason) && trim($reason) !== '') {
+                return trim($reason);
+            }
+        }
+
+        if ($this->relationLoaded('reversalJournal') && $this->reversalJournal !== null) {
+            if (preg_match('/^Pembalikan\s+[^:]+:\s*(.+)$/u', $this->reversalJournal->description, $matches) === 1) {
+                return trim($matches[1]);
+            }
+        }
+
+        return null;
     }
 
     /**

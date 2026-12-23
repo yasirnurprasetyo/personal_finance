@@ -133,6 +133,9 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/workspaces/{workspace}/journals/{journal}/reverse', [JournalEntryController::class, 'reverse'])
         ->whereUuid(['workspace', 'journal']);
 
+    Route::get('/workspaces/{workspace}/transactions', [FinancialTransactionController::class, 'index'])
+        ->whereUuid('workspace');
+
     Route::get('/workspaces/{workspace}/transactions/income', [FinancialTransactionController::class, 'indexIncome'])
         ->whereUuid('workspace');
     Route::post('/workspaces/{workspace}/transactions/income', [FinancialTransactionController::class, 'storeIncome'])

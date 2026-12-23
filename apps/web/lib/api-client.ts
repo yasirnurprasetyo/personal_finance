@@ -36,9 +36,11 @@ import type {
   JournalResponse,
   ListJournalsParams,
   ListTransactionsParams,
+  ListUnifiedTransactionsParams,
   TransactionListResponse,
   TransactionResponse,
   TransferTransactionPayload,
+  UnifiedTransactionListResponse,
   UpdateTransactionPayload,
 } from "@/types/transaction";
 import type {
@@ -306,11 +308,13 @@ export async function getCurrentWorkspaceRequest(
 
 export async function listWorkspaceMembersRequest(
   workspaceId: string,
+  signal?: AbortSignal,
 ): Promise<WorkspaceMemberListResponse> {
   return apiRequest<WorkspaceMemberListResponse>(
     `/api/workspaces/${workspaceId}/members`,
     {
       workspaceId,
+      signal,
     },
   );
 }
@@ -785,7 +789,36 @@ export async function deletePaymentMethodRequest(
   );
 }
 
-// --- Phase 7A: Financial Transactions ---
+// --- Phase 7A & 7C: Financial Transactions ---
+
+export async function listTransactionsRequest(
+  workspaceId: string,
+  params: ListUnifiedTransactionsParams = {},
+  signal?: AbortSignal,
+): Promise<UnifiedTransactionListResponse> {
+  const query = buildQueryString({
+    search: params.search,
+    type: params.type,
+    status: params.status,
+    date_from: params.date_from,
+    date_to: params.date_to,
+    min_amount: params.min_amount,
+    max_amount: params.max_amount,
+    category_id: params.category_id,
+    cash_bank_account_id: params.cash_bank_account_id,
+    related_party_id: params.related_party_id,
+    created_by: params.created_by,
+    sort_by: params.sort_by,
+    sort_direction: params.sort_direction,
+    page: params.page,
+    per_page: params.per_page,
+  });
+
+  return apiRequest<UnifiedTransactionListResponse>(
+    `/api/workspaces/${workspaceId}/transactions${query}`,
+    { workspaceId, signal },
+  );
+}
 
 function buildTransactionListQuery(params: ListTransactionsParams): string {
   return buildQueryString({

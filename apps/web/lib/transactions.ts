@@ -6,8 +6,11 @@ import {
 } from "./format";
 import type {
   JournalStatus,
+  ListUnifiedTransactionsParams,
   TransactionStatus,
   TransactionType,
+  UnifiedTransactionStatusFilter,
+  UnifiedTransactionType,
 } from "../types/transaction";
 
 export const TRANSACTION_TYPE_LABELS: Record<TransactionType, string> = {
@@ -16,15 +19,74 @@ export const TRANSACTION_TYPE_LABELS: Record<TransactionType, string> = {
   TRANSFER: "Transfer",
 };
 
+export const UNIFIED_TRANSACTION_TYPE_LABELS: Record<
+  UnifiedTransactionType,
+  string
+> = {
+  INCOME: "Pemasukan",
+  EXPENSE: "Pengeluaran",
+  TRANSFER: "Transfer",
+  GENERAL_JOURNAL: "Jurnal Umum",
+};
+
 export const TRANSACTION_STATUS_LABELS: Record<TransactionStatus, string> = {
   DRAFT: "Draft",
-  POSTED: "Posted",
+  POSTED: "Diposting",
+};
+
+export const UNIFIED_STATUS_LABELS: Record<
+  UnifiedTransactionStatusFilter,
+  string
+> = {
+  DRAFT: "Draft",
+  POSTED: "Diposting",
+  REVERSED: "Dibalikkan",
 };
 
 export const JOURNAL_STATUS_LABELS: Record<JournalStatus, string> = {
   DRAFT: "Draft",
-  POSTED: "Posted",
+  POSTED: "Diposting",
 };
+
+export function resolveTransactionStatusLabel(
+  status: TransactionStatus | JournalStatus,
+  isReversed: boolean,
+): string {
+  if (isReversed) {
+    return "Dibalikkan";
+  }
+  return status === "POSTED" ? "Diposting" : "Draft";
+}
+
+export function buildUnifiedFilterSearchParams(
+  params: ListUnifiedTransactionsParams,
+): URLSearchParams {
+  const searchParams = new URLSearchParams();
+  const entries: Array<[string, string | number | undefined]> = [
+    ["search", params.search?.trim() || undefined],
+    ["type", params.type || undefined],
+    ["status", params.status || undefined],
+    ["date_from", params.date_from || undefined],
+    ["date_to", params.date_to || undefined],
+    ["min_amount", params.min_amount?.trim() || undefined],
+    ["max_amount", params.max_amount?.trim() || undefined],
+    ["category_id", params.category_id || undefined],
+    ["cash_bank_account_id", params.cash_bank_account_id || undefined],
+    ["related_party_id", params.related_party_id || undefined],
+    ["created_by", params.created_by || undefined],
+    ["sort_by", params.sort_by || undefined],
+    ["sort_direction", params.sort_direction || undefined],
+    ["page", params.page && params.page > 1 ? params.page : undefined],
+  ];
+
+  for (const [key, val] of entries) {
+    if (val !== undefined && val !== "") {
+      searchParams.set(key, String(val));
+    }
+  }
+
+  return searchParams;
+}
 
 export interface IncomeExpenseFormValues {
   transaction_date: string;

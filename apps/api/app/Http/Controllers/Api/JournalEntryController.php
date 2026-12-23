@@ -68,7 +68,16 @@ class JournalEntryController extends Controller
 
         Gate::authorize('view', $journal);
 
-        $journal->load(['lines.account', 'creator', 'poster', 'reverser', 'reverses', 'reversalJournal'])->loadCount('lines');
+        $journal->load([
+            'lines.account',
+            'creator',
+            'poster',
+            'reverser',
+            'reverses',
+            'reversalJournal',
+            'reversalAuditEvent',
+            'financialTransaction',
+        ])->loadCount('lines');
 
         return response()->json([
             'journal' => new JournalEntryResource($journal),

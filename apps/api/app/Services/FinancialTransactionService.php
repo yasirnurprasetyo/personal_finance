@@ -26,7 +26,12 @@ class FinancialTransactionService
         'destinationAccount.linkedCoa',
         'paymentMethod',
         'relatedParty',
-        'journalEntry',
+        'journalEntry.lines.account',
+        'journalEntry.creator',
+        'journalEntry.poster',
+        'journalEntry.reverser',
+        'journalEntry.reversalJournal',
+        'journalEntry.reversalAuditEvent',
         'creator',
         'poster',
     ];

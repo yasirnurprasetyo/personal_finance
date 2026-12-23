@@ -9,7 +9,10 @@ import {
 } from "../lib/format";
 import { canActorManageTransactions } from "../lib/roles";
 import {
+  buildUnifiedFilterSearchParams,
   calculateJournalBalance,
+  resolveTransactionStatusLabel,
+  UNIFIED_TRANSACTION_TYPE_LABELS,
   validateIncomeExpenseForm,
   validateJournalForm,
   validateTransferForm,
@@ -187,5 +190,47 @@ describe("Transaction RBAC helpers", () => {
     assert.equal(canActorManageTransactions("VIEWER"), false);
     assert.equal(canActorManageTransactions(null), false);
     assert.equal(canActorManageTransactions(undefined), false);
+  });
+});
+
+describe("Unified transaction list filters & status resolution (Phase 7C)", () => {
+  it("serializes combined server-side filter parameters accurately", () => {
+    const query = buildUnifiedFilterSearchParams({
+      search: "INV-2026",
+      type: "GENERAL_JOURNAL",
+      status: "REVERSED",
+      date_from: "2026-12-01",
+      date_to: "2026-12-31",
+      min_amount: "50000",
+      max_amount: "500000",
+      category_id: "cat-uuid",
+      cash_bank_account_id: "cb-uuid",
+      related_party_id: "party-uuid",
+      created_by: "user-uuid",
+      page: 2,
+    });
+
+    assert.equal(query.get("search"), "INV-2026");
+    assert.equal(query.get("type"), "GENERAL_JOURNAL");
+    assert.equal(query.get("status"), "REVERSED");
+    assert.equal(query.get("date_from"), "2026-12-01");
+    assert.equal(query.get("date_to"), "2026-12-31");
+    assert.equal(query.get("min_amount"), "50000");
+    assert.equal(query.get("max_amount"), "500000");
+    assert.equal(query.get("category_id"), "cat-uuid");
+    assert.equal(query.get("cash_bank_account_id"), "cb-uuid");
+    assert.equal(query.get("related_party_id"), "party-uuid");
+    assert.equal(query.get("created_by"), "user-uuid");
+    assert.equal(query.get("page"), "2");
+  });
+
+  it("maps derived reversal status and unified Indonesian type labels", () => {
+    assert.equal(resolveTransactionStatusLabel("DRAFT", false), "Draft");
+    assert.equal(resolveTransactionStatusLabel("POSTED", false), "Diposting");
+    assert.equal(resolveTransactionStatusLabel("POSTED", true), "Dibalikkan");
+    assert.equal(UNIFIED_TRANSACTION_TYPE_LABELS.INCOME, "Pemasukan");
+    assert.equal(UNIFIED_TRANSACTION_TYPE_LABELS.EXPENSE, "Pengeluaran");
+    assert.equal(UNIFIED_TRANSACTION_TYPE_LABELS.TRANSFER, "Transfer");
+    assert.equal(UNIFIED_TRANSACTION_TYPE_LABELS.GENERAL_JOURNAL, "Jurnal Umum");
   });
 });

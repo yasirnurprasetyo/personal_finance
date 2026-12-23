@@ -13,7 +13,7 @@ export function TransactionStatusBadge({
   return (
     <div className="inline-flex flex-wrap items-center gap-1.5">
       <Badge variant={status === "POSTED" ? "success" : "warning"}>
-        {status === "POSTED" ? "Posted" : "Draft"}
+        {status === "POSTED" ? "Diposting" : "Draft"}
       </Badge>
       {isReversed ? <Badge variant="destructive">Dibalikkan</Badge> : null}
     </div>

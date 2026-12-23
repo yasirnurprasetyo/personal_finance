@@ -2,9 +2,10 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { AlertCircle, ArrowLeft, RefreshCw } from "lucide-react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
+import { GeneralJournalDetailView } from "@/components/transactions/general-journal-detail-view";
 import { TransactionDetailView } from "@/components/transactions/transaction-detail-view";
 import { TransactionPageShell } from "@/components/transactions/transaction-page-shell";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -12,30 +13,57 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaceQuery } from "@/hooks/use-workspace-resource";
-import { getTransactionRequest } from "@/lib/api-client";
+import { getJournalRequest, getTransactionRequest } from "@/lib/api-client";
 
 export default function TransactionDetailPage() {
   const params = useParams<{ id: string }>();
+  const searchParams = useSearchParams();
   const router = useRouter();
+
   const transactionId = typeof params?.id === "string" ? params.id : "";
+  const isJournalSource = searchParams.get("source") === "journal";
+  const initialEditMode = searchParams.get("edit") === "1";
+
   const { currentWorkspace } = useWorkspace();
 
-  const { data, isLoading, error, refetch } = useWorkspaceQuery({
-    enabled: Boolean(currentWorkspace?.id && transactionId),
+  const transactionQuery = useWorkspaceQuery({
+    enabled: Boolean(
+      currentWorkspace?.id && transactionId && !isJournalSource,
+    ),
     defaultErrorMessage: "Gagal memuat detail transaksi.",
     fetcher: (workspaceId, signal) =>
       getTransactionRequest(workspaceId, transactionId, signal),
   });
 
-  const transaction = data?.transaction ?? null;
-  const pageTitle = transaction?.transaction_number
-    ? `Transaksi ${transaction.transaction_number}`
-    : "Detail Transaksi";
+  const journalQuery = useWorkspaceQuery({
+    enabled: Boolean(currentWorkspace?.id && transactionId && isJournalSource),
+    defaultErrorMessage: "Gagal memuat detail jurnal umum.",
+    fetcher: (workspaceId, signal) =>
+      getJournalRequest(workspaceId, transactionId, signal),
+  });
+
+  const transaction = transactionQuery.data?.transaction ?? null;
+  const journal = journalQuery.data?.journal ?? null;
+  const isLoading = isJournalSource
+    ? journalQuery.isLoading
+    : transactionQuery.isLoading;
+  const error = isJournalSource ? journalQuery.error : transactionQuery.error;
+  const refetch = isJournalSource
+    ? journalQuery.refetch
+    : transactionQuery.refetch;
+
+  const pageTitle = isJournalSource
+    ? journal?.journal_number
+      ? `Jurnal ${journal.journal_number}`
+      : "Detail Jurnal Umum"
+    : transaction?.transaction_number
+      ? `Transaksi ${transaction.transaction_number}`
+      : "Detail Transaksi";
 
   return (
     <TransactionPageShell
       title={pageTitle}
-      description="Lihat rincian transaksi keuangan, status posting, serta jurnal akuntansi yang tertaut."
+      description="Lihat rincian transaksi keuangan, status posting, baris jurnal akuntansi, serta informasi pembalikan."
       breadcrumbLabel="Detail Transaksi"
       actions={
         <Button variant="outline" size="sm" asChild>
@@ -84,13 +112,26 @@ export default function TransactionDetailPage() {
               </div>
             </AlertDescription>
           </Alert>
+        ) : isJournalSource && journal ? (
+          <GeneralJournalDetailView
+            workspaceId={currentWorkspace.id}
+            actorRole={currentWorkspace.current_user_role}
+            journal={journal}
+            onRefresh={async () => {
+              await journalQuery.refetch();
+            }}
+            onDeleted={() => {
+              router.push("/transactions?type=GENERAL_JOURNAL");
+            }}
+          />
         ) : transaction ? (
           <TransactionDetailView
             workspaceId={currentWorkspace.id}
             actorRole={currentWorkspace.current_user_role}
             transaction={transaction}
+            initialEditMode={initialEditMode}
             onRefresh={async () => {
-              await refetch();
+              await transactionQuery.refetch();
             }}
             onDeleted={() => {
               router.push(

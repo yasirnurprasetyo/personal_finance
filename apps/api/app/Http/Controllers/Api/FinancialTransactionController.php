@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Enums\TransactionType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Transaction\ListTransactionsRequest;
+use App\Http\Requests\Transaction\ListUnifiedTransactionsRequest;
 use App\Http\Requests\Transaction\PostTransactionRequest;
 use App\Http\Requests\Transaction\StoreIncomeExpenseTransactionRequest;
 use App\Http\Requests\Transaction\StoreTransferTransactionRequest;
@@ -15,6 +16,7 @@ use App\Models\User;
 use App\Models\Workspace;
 use App\Services\FinancialTransactionService;
 use App\Services\TransactionPostingService;
+use App\Services\UnifiedTransactionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Gate;
 
@@ -23,7 +25,23 @@ class FinancialTransactionController extends Controller
     public function __construct(
         private readonly FinancialTransactionService $transactionService,
         private readonly TransactionPostingService $postingService,
+        private readonly UnifiedTransactionService $unifiedTransactionService,
     ) {}
+
+    public function index(ListUnifiedTransactionsRequest $request, Workspace $workspace): JsonResponse
+    {
+        $paginator = $this->unifiedTransactionService->list($workspace, $request->validated());
+
+        return response()->json([
+            'transactions' => $paginator->items(),
+            'meta' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+            ],
+        ]);
+    }
 
     public function indexIncome(ListTransactionsRequest $request, Workspace $workspace): JsonResponse
     {

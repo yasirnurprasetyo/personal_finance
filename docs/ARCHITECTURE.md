@@ -640,3 +640,31 @@ Grup menu **Transaksi** pada sidebar menyajikan lima sub-menu utama:
 ### 4. Perilaku UI Berbasis Peran / RBAC (`apps/web/lib/roles.ts`)
 - `canActorManageTransactions(role)` mengizinkan `OWNER`, `ADMIN`, dan `MEMBER` untuk membuat transaksi/jurnal, mengubah draft, menghapus draft, serta melakukan posting.
 - `VIEWER` bersifat baca-saja: tombol buat transaksi/jurnal, edit draft, hapus draft, dan posting disembunyikan/dinonaktifkan, dan akses langsung ke rute formulir menampilkan pemberitahuan baca-saja (otorisasi akhir tetap ditegakkan oleh policy backend).
+
+---
+
+## 18. Daftar Transaksi Terpadu, Detail Akuntansi & Integrasi (Phase 7C)
+
+### 1. Endpoint Daftar Transaksi Terpadu (`GET /api/workspaces/{workspace}/transactions`)
+- Menggabungkan `financial_transactions` (`INCOME`, `EXPENSE`, `TRANSFER`) dan entri `journal_entries` standalone (`GENERAL_JOURNAL` yang tidak terhubung dengan `financial_transactions.journal_entry_id`) melalui `UnifiedTransactionService` menggunakan `UNION ALL` di level database sehingga tidak pernah menduplikasi jurnal otomatis transaksi.
+- **Parameter Query Terdukung** (`ListUnifiedTransactionsRequest`):
+  - `search` — mencari nomor transaksi/jurnal, keterangan, nomor referensi, dan nama pihak terkait.
+  - `type` — `INCOME`, `EXPENSE`, `TRANSFER`, `GENERAL_JOURNAL`.
+  - `status` — `DRAFT`, `POSTED`, `REVERSED` (`REVERSED` merupakan kondisi turunan untuk transaksi `POSTED` yang jurnalnya memiliki `reversed_at IS NOT NULL`, tanpa mengubah kolom `status` asli di database).
+  - `date_from`, `date_to` (`YYYY-MM-DD`).
+  - `min_amount`, `max_amount` (perbandingan numerik eksak `NUMERIC(20,2)`).
+  - `category_id`, `cash_bank_account_id` (mencakup kas/bank utama serta akun asal/tujuan transfer), `related_party_id`, `created_by`.
+  - `sort_by` (allowlist: `transaction_date`, `created_at`, `amount`, `transaction_number`, `transaction_type`, `status`), `sort_direction` (`asc`/`desc`), `page`, `per_page` (`1..100`).
+- **Efisiensi Query & Indeks**:
+  - Migrasi `2026_12_23_000001_add_unified_list_indexes_to_transactions_and_journals` menambahkan indeks `(workspace_id, amount)` pada `financial_transactions` serta `(workspace_id, total_debit)` dan `(workspace_id, reversed_at)` pada `journal_entries`.
+  - Endpoint daftar melakukan batch eager-loading tanpa memuat koleksi `lines` jurnal lengkap (ringkasan akun jurnal umum diambil lewat satu query agregasi ringkas); baris jurnal lengkap hanya dimuat pada endpoint detail (`GET /transactions/{id}` dan `GET /journals/{id}`).
+
+### 2. Struktur Detail Transaksi & Informasi Pembalikan
+- Halaman `/transactions/[id]` menampilkan detail lengkap untuk transaksi keuangan (`TransactionDetailView`) maupun jurnal umum standalone (`?source=journal` via `GeneralJournalDetailView`):
+  - Informasi umum (nomor, jenis, tanggal, status, referensi, keterangan, pembuat, tanggal buat, poster, tanggal posting).
+  - Rincian finansial per jenis (kategori, kas/bank, metode pembayaran, pihak terkait, atau akun asal & tujuan transfer) maupun baris jurnal debit/kredit untuk `GENERAL_JOURNAL`.
+  - Informasi akuntansi (`journal_number`, `journal_date`, `status`, `total_debit`, `total_credit`, tabel baris debit/kredit, serta tautan **Lihat Jurnal**).
+  - Panel **Informasi Pembalikan Jurnal** tampil hanya bila jurnal telah dibalikkan (`is_reversed === true`), menampilkan nomor transaksi asal, nomor jurnal asal, nomor jurnal pembalik bertautan, tanggal pembalikan, pengguna pembalik (`reverser.name`), dan alasan pembalikan (`reversal_reason` dari `journal_audit_events`).
+- **Aksi Berbasis Status & RBAC**:
+  - `DRAFT` (`OWNER`/`ADMIN`/`MEMBER`): Detail, Ubah Draft, Hapus Draft, Posting Draft (`VIEWER` hanya Detail).
+  - `POSTED` & `REVERSED` (semua peran): hanya baca (Detail, Lihat Jurnal Asal, dan Lihat Jurnal Pembalik bila dibalikkan); aksi ubah/hapus langsung selalu ditolak.
