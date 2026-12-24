@@ -1,0 +1,14 @@
+<?php
+
+namespace App\Enums;
+
+enum BudgetAuditEventType: string
+{
+    case BUDGET_CREATED = 'BUDGET_CREATED';
+    case BUDGET_UPDATED = 'BUDGET_UPDATED';
+    case BUDGET_ACTIVATED = 'BUDGET_ACTIVATED';
+    case BUDGET_CLOSED = 'BUDGET_CLOSED';
+    case BUDGET_ITEM_CREATED = 'BUDGET_ITEM_CREATED';
+    case BUDGET_ITEM_UPDATED = 'BUDGET_ITEM_UPDATED';
+    case BUDGET_ITEM_DELETED = 'BUDGET_ITEM_DELETED';
+}

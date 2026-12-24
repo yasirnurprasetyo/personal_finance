@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Contracts\AccountingPeriodGuard;
 use App\Models\Account;
 use App\Models\Asset;
+use App\Models\Budget;
 use App\Models\CashBankAccount;
 use App\Models\Category;
 use App\Models\FinancialTransaction;
@@ -12,10 +13,12 @@ use App\Models\JournalEntry;
 use App\Models\Liability;
 use App\Models\PaymentMethod;
 use App\Models\RelatedParty;
+use App\Models\SavingsGoal;
 use App\Models\Workspace;
 use App\Models\WorkspaceMember;
 use App\Policies\AccountPolicy;
 use App\Policies\AssetPolicy;
+use App\Policies\BudgetPolicy;
 use App\Policies\CashBankAccountPolicy;
 use App\Policies\CategoryPolicy;
 use App\Policies\FinancialTransactionPolicy;
@@ -23,6 +26,7 @@ use App\Policies\JournalEntryPolicy;
 use App\Policies\LiabilityPolicy;
 use App\Policies\PaymentMethodPolicy;
 use App\Policies\RelatedPartyPolicy;
+use App\Policies\SavingsGoalPolicy;
 use App\Policies\WorkspaceMemberPolicy;
 use App\Policies\WorkspacePolicy;
 use App\Services\AllowAllPeriodGuard;
@@ -59,6 +63,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(FinancialTransaction::class, FinancialTransactionPolicy::class);
         Gate::policy(Asset::class, AssetPolicy::class);
         Gate::policy(Liability::class, LiabilityPolicy::class);
+        Gate::policy(Budget::class, BudgetPolicy::class);
+        Gate::policy(SavingsGoal::class, SavingsGoalPolicy::class);
 
         RateLimiter::for('login', function (Request $request): Limit {
             $email = Str::transliterate(Str::lower((string) $request->input('email')));

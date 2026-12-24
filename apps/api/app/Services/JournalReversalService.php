@@ -21,6 +21,7 @@ class JournalReversalService
         private readonly IdempotencyService $idempotencyService,
         private readonly JournalAuditService $auditService,
         private readonly AssetLiabilitySyncService $assetLiabilitySyncService,
+        private readonly SavingsGoalService $savingsGoalService,
     ) {}
 
     /**
@@ -159,6 +160,7 @@ class JournalReversalService
         $original->save();
 
         $this->assetLiabilitySyncService->syncAfterJournalReversal($original);
+        $this->savingsGoalService->invalidateByReversedTransferJournal($original, $actor);
 
         $this->auditService->record(
             workspaceId: $workspace->id,

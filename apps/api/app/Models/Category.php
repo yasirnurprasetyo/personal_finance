@@ -76,6 +76,14 @@ class Category extends Model
     }
 
     /**
+     * @return HasMany<BudgetItem, $this>
+     */
+    public function budgetItems(): HasMany
+    {
+        return $this->hasMany(BudgetItem::class, 'category_id');
+    }
+
+    /**
      * Batasi query kategori hanya pada workspace tertentu.
      *
      * @param  Builder<Category>  $query

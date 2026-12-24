@@ -703,3 +703,32 @@ Modul Aset & Kewajiban membedakan secara tegas antara akun **Kas & Bank** (diatu
 - **Aset**: `GET/POST /api/workspaces/{workspace}/assets`, `GET/PUT /assets/{asset}`, `GET/POST /assets/{asset}/events`, `POST /assets/{asset}/dispose`.
 - **Kewajiban**: `GET/POST /api/workspaces/{workspace}/liabilities`, `GET/PUT /liabilities/{liability}`, `GET/POST /liabilities/{liability}/events`, `POST /liabilities/{liability}/repayments`.
 - Mutasi mendukung header `Idempotency-Key` (`IdempotencyService`), dilindungi `AssetPolicy` / `LiabilityPolicy` (`OWNER`, `ADMIN`, `MEMBER` mengelola; `VIEWER` baca-saja), dan dicatat ke `asset_audit_events` serta `liability_audit_events` secara append-only.
+
+---
+
+## 20. Budget Management & Savings Goals Backend (Phase 8B)
+
+### 1. Struktur Budget & Budget Items (`budgets`, `budget_items`, `budget_sequences`, `budget_audit_events`)
+- `budgets`: nomor urut per workspace & tahun (`BDG-YYYY-000001`), nama, deskripsi, `period_type` (`MONTHLY` / `YEARLY`), `start_date`, `end_date` (`end_date >= start_date`), `status` (`DRAFT` / `ACTIVE` / `CLOSED`), `activated_at`, `closed_at`, `created_by`.
+- `budget_items`: terikat `budget_id`, `category_id` (unik per budget, wajib kategori aktif bertipe `EXPENSE` pada workspace yang sama), `planned_amount NUMERIC(20,2) > 0`, `description`.
+- **Siklus Hidup**: `DRAFT` dapat diubah & dihapus; aktivasi mensyaratkan minimal satu item valid; `ACTIVE` dapat dimodifikasi dengan audit log dan tidak boleh dihapus; `CLOSED` bersifat final (header dan item tidak dapat diubah atau dihapus).
+
+### 2. Aturan Perhitungan Actual & Pencegahan Overlap
+- `BudgetRealizationService` menghitung realisasi secara deterministik memakai aritmetika `bcmath` tanpa float:
+  - `Actual`: jumlah `financial_transactions.amount` bertipe `EXPENSE` berstatus `POSTED`, ber-`category_id` sesuai item, ber-`transaction_date` dalam `[start_date, end_date]`, dan jurnal tertaut (`journal_entry_id`) berstatus `POSTED` dengan `reversed_at IS NULL` (transaksi `DRAFT`, `INCOME`, `TRANSFER`, `General Journal` manual, serta transaksi yang telah dibalikkan via Phase 6C tidak dihitung sebagai beban realisasi bersih, tanpa double counting antara tabel transaksi dan jurnal).
+  - `Remaining = Planned Amount - Actual`, `Usage Percentage = (Actual / Planned) * 100`.
+  - Status realisasi: `ON_TRACK` (`< 80%`), `WARNING` (`80% s.d. 100%`), `OVER_BUDGET` (`actual > planned`).
+- **Aturan Overlap Budget**: Dua budget berstatus `ACTIVE` pada workspace yang sama dilarang memiliki `category_id` yang sama pada rentang tanggal yang bertumpang tindih (`start_date <= other.end_date AND end_date >= other.start_date`), divalidasi saat aktivasi, pembaruan periode budget aktif, serta penambahan/pembaruan item budget aktif.
+
+### 3. Struktur Savings Goals & Contributions (`savings_goals`, `savings_goal_contributions`, `savings_goal_sequences`, `savings_goal_audit_events`)
+- `savings_goals`: nomor urut (`SVG-YYYY-000001`), nama, deskripsi, `target_amount NUMERIC(20,2) > 0`, `start_date`, `target_date` (opsional, `>= start_date`), `status` (`ACTIVE` / `PAUSED` / `COMPLETED` / `CANCELLED`). Goal dengan histori kontribusi tidak boleh dihapus secara permanen.
+- `savings_goal_contributions`: `contribution_date` (`>= goal.start_date`), `amount NUMERIC(20,2) > 0` (`<= remaining_target`), opsional `transfer_transaction_id`, `status` (`VALID` / `CANCELLED` / `INVALIDATED_BY_REVERSAL`).
+- **Hubungan Kontribusi dengan Transfer & Non-Jurnal**:
+  - Pencatatan kontribusi **tidak** membuat entri jurnal baru dan **tidak** mengubah saldo kas/bank secara langsung.
+  - Jika `transfer_transaction_id` disertakan, transaksi wajib berasal dari workspace yang sama, bertipe `TRANSFER`, berstatus `POSTED`, jurnalnya belum dibalikkan, `contribution_date >= transfer.transaction_date`, `transfer.amount >= contribution.amount`, serta belum dipakai oleh kontribusi `VALID` lain (`sgc_valid_transfer_unique`).
+  - Jika jurnal transfer dibalikkan melalui Phase 6C (`JournalReversalService`), kontribusi tertaut otomatis ditandai `INVALIDATED_BY_REVERSAL` beserta audit event `SAVINGS_CONTRIBUTION_CANCELLED`, dan status goal `COMPLETED` otomatis kembali menjadi `ACTIVE` apabila total simpanan turun di bawah target.
+
+### 4. Endpoint API, Audit & Isolasi Workspace
+- **Budget**: `GET/POST /api/workspaces/{workspace}/budgets`, `GET/PUT/DELETE /budgets/{budget}`, `POST /budgets/{budget}/activate`, `POST /budgets/{budget}/close`, `GET/POST /budgets/{budget}/items`, `PUT/DELETE /budgets/{budget}/items/{item}`, `GET /budgets/{budget}/realization`.
+- **Savings Goals**: `GET/POST /api/workspaces/{workspace}/savings-goals`, `GET/PUT/DELETE /savings-goals/{goal}`, `POST /savings-goals/{goal}/pause`, `POST /savings-goals/{goal}/resume`, `GET/POST /savings-goals/{goal}/contributions`, `POST /savings-goals/{goal}/contributions/{contribution}/cancel`, `GET /savings-goals/{goal}/progress`.
+- Dilindungi `BudgetPolicy` dan `SavingsGoalPolicy` (`OWNER`, `ADMIN`, `MEMBER` mengelola; `VIEWER` baca-saja), isolasi ketat per `{workspace}`, dan log audit append-only pada `budget_audit_events` dan `savings_goal_audit_events`.

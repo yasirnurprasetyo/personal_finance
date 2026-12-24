@@ -108,3 +108,11 @@ Setiap Pull Request harus melewati seluruh pemeriksaan otomatis berikut sebelum 
 - Seluruh service pengembangan lokal dijalankan secara konsisten melalui **Docker Compose** (PostgreSQL, PHP/Laravel, Node/Next.js, Redis jika dibutuhkan).
 - File konfigurasi sensitif (`.env`, kredensial database, kunci aplikasi, DSN Sentry, kredensial S3) **dilarang keras** di-commit ke Git. Sediakan hanya file templat `.env.example`.
 - Gunakan zona waktu `Asia/Jakarta` pada konfigurasi aplikasi Laravel (`config/app.php`) dan pastikan konsistensi parsing tanggal di PostgreSQL.
+
+---
+
+## 7. Pedoman Modul Budget & Savings Goals (Phase 8B)
+
+- **Realisasi Budget**: Selalu dihitung dinamis dari `financial_transactions` bertipe `EXPENSE` berstatus `POSTED` dengan jurnal tidak direversal dalam rentang `[start_date, end_date]` menggunakan `bcmath` (dilarang menyimpan atau mengedit `actual` secara manual, serta dilarang membuat dua budget `ACTIVE` dengan kategori dan rentang tanggal tumpang tindih).
+- **Kontribusi Target Tabungan**: Pencatatan kontribusi tidak pernah menghasilkan jurnal akuntansi baru; jika terhubung ke `transfer_transaction_id`, gunakan indeks parsial unik untuk mencegah pemakaian ulang transfer yang sama dan sinkronkan pembatalan otomatis saat jurnal transfer dibalikkan di Phase 6C.
+- **Audit & Isolasi**: Seluruh mutasi budget, item budget, savings goal, dan kontribusi wajib terikat `workspace_id`, melewati `BudgetPolicy`/`SavingsGoalPolicy`, dan menulis audit append-only tanpa menghapus histori kontribusi atau budget aktif/tertutup secara fisik.

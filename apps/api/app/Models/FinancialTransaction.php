@@ -154,6 +154,14 @@ class FinancialTransaction extends Model
         return $this->hasMany(TransactionAuditEvent::class, 'transaction_id')->orderBy('event_timestamp');
     }
 
+    /**
+     * @return HasMany<SavingsGoalContribution, $this>
+     */
+    public function savingsContributions(): HasMany
+    {
+        return $this->hasMany(SavingsGoalContribution::class, 'transfer_transaction_id');
+    }
+
     public function isDraft(): bool
     {
         return $this->status === TransactionStatus::DRAFT;

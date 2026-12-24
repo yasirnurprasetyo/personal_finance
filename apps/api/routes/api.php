@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\AssetController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\BudgetController;
 use App\Http\Controllers\Api\CashBankAccountController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\FinancialTransactionController;
@@ -10,6 +11,7 @@ use App\Http\Controllers\Api\JournalEntryController;
 use App\Http\Controllers\Api\LiabilityController;
 use App\Http\Controllers\Api\PaymentMethodController;
 use App\Http\Controllers\Api\RelatedPartyController;
+use App\Http\Controllers\Api\SavingsGoalController;
 use App\Http\Controllers\Api\WorkspaceController;
 use App\Http\Controllers\Api\WorkspaceMemberController;
 use Illuminate\Http\JsonResponse;
@@ -191,6 +193,54 @@ Route::middleware('auth:sanctum')->group(function (): void {
         ->whereUuid(['workspace', 'liability']);
     Route::post('/workspaces/{workspace}/liabilities/{liability}/repayments', [LiabilityController::class, 'repay'])
         ->whereUuid(['workspace', 'liability']);
+
+    Route::get('/workspaces/{workspace}/budgets', [BudgetController::class, 'index'])
+        ->whereUuid('workspace');
+    Route::post('/workspaces/{workspace}/budgets', [BudgetController::class, 'store'])
+        ->whereUuid('workspace');
+    Route::get('/workspaces/{workspace}/budgets/{budget}', [BudgetController::class, 'show'])
+        ->whereUuid(['workspace', 'budget']);
+    Route::put('/workspaces/{workspace}/budgets/{budget}', [BudgetController::class, 'update'])
+        ->whereUuid(['workspace', 'budget']);
+    Route::delete('/workspaces/{workspace}/budgets/{budget}', [BudgetController::class, 'destroy'])
+        ->whereUuid(['workspace', 'budget']);
+    Route::post('/workspaces/{workspace}/budgets/{budget}/activate', [BudgetController::class, 'activate'])
+        ->whereUuid(['workspace', 'budget']);
+    Route::post('/workspaces/{workspace}/budgets/{budget}/close', [BudgetController::class, 'close'])
+        ->whereUuid(['workspace', 'budget']);
+    Route::get('/workspaces/{workspace}/budgets/{budget}/items', [BudgetController::class, 'indexItems'])
+        ->whereUuid(['workspace', 'budget']);
+    Route::post('/workspaces/{workspace}/budgets/{budget}/items', [BudgetController::class, 'storeItem'])
+        ->whereUuid(['workspace', 'budget']);
+    Route::put('/workspaces/{workspace}/budgets/{budget}/items/{item}', [BudgetController::class, 'updateItem'])
+        ->whereUuid(['workspace', 'budget', 'item']);
+    Route::delete('/workspaces/{workspace}/budgets/{budget}/items/{item}', [BudgetController::class, 'destroyItem'])
+        ->whereUuid(['workspace', 'budget', 'item']);
+    Route::get('/workspaces/{workspace}/budgets/{budget}/realization', [BudgetController::class, 'realization'])
+        ->whereUuid(['workspace', 'budget']);
+
+    Route::get('/workspaces/{workspace}/savings-goals', [SavingsGoalController::class, 'index'])
+        ->whereUuid('workspace');
+    Route::post('/workspaces/{workspace}/savings-goals', [SavingsGoalController::class, 'store'])
+        ->whereUuid('workspace');
+    Route::get('/workspaces/{workspace}/savings-goals/{goal}', [SavingsGoalController::class, 'show'])
+        ->whereUuid(['workspace', 'goal']);
+    Route::put('/workspaces/{workspace}/savings-goals/{goal}', [SavingsGoalController::class, 'update'])
+        ->whereUuid(['workspace', 'goal']);
+    Route::delete('/workspaces/{workspace}/savings-goals/{goal}', [SavingsGoalController::class, 'destroy'])
+        ->whereUuid(['workspace', 'goal']);
+    Route::post('/workspaces/{workspace}/savings-goals/{goal}/pause', [SavingsGoalController::class, 'pause'])
+        ->whereUuid(['workspace', 'goal']);
+    Route::post('/workspaces/{workspace}/savings-goals/{goal}/resume', [SavingsGoalController::class, 'resume'])
+        ->whereUuid(['workspace', 'goal']);
+    Route::get('/workspaces/{workspace}/savings-goals/{goal}/contributions', [SavingsGoalController::class, 'indexContributions'])
+        ->whereUuid(['workspace', 'goal']);
+    Route::post('/workspaces/{workspace}/savings-goals/{goal}/contributions', [SavingsGoalController::class, 'storeContribution'])
+        ->whereUuid(['workspace', 'goal']);
+    Route::post('/workspaces/{workspace}/savings-goals/{goal}/contributions/{contribution}/cancel', [SavingsGoalController::class, 'cancelContribution'])
+        ->whereUuid(['workspace', 'goal', 'contribution']);
+    Route::get('/workspaces/{workspace}/savings-goals/{goal}/progress', [SavingsGoalController::class, 'progress'])
+        ->whereUuid(['workspace', 'goal']);
 });
 
 Route::prefix('v1')->group(function (): void {

@@ -143,6 +143,22 @@ class Workspace extends Model
     }
 
     /**
+     * @return HasMany<Budget, $this>
+     */
+    public function budgets(): HasMany
+    {
+        return $this->hasMany(Budget::class);
+    }
+
+    /**
+     * @return HasMany<SavingsGoal, $this>
+     */
+    public function savingsGoals(): HasMany
+    {
+        return $this->hasMany(SavingsGoal::class);
+    }
+
+    /**
      * Batasi query workspace hanya pada workspace yang diikuti user.
      *
      * @param  Builder<Workspace>  $query
