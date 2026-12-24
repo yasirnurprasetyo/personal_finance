@@ -668,3 +668,38 @@ Grup menu **Transaksi** pada sidebar menyajikan lima sub-menu utama:
 - **Aksi Berbasis Status & RBAC**:
   - `DRAFT` (`OWNER`/`ADMIN`/`MEMBER`): Detail, Ubah Draft, Hapus Draft, Posting Draft (`VIEWER` hanya Detail).
   - `POSTED` & `REVERSED` (semua peran): hanya baca (Detail, Lihat Jurnal Asal, dan Lihat Jurnal Pembalik bila dibalikkan); aksi ubah/hapus langsung selalu ditolak.
+
+---
+
+## 19. Manajemen Aset Non-Kas & Kewajiban Backend (Phase 8A)
+
+Modul Aset & Kewajiban membedakan secara tegas antara akun **Kas & Bank** (diatur saldo jurnal Phase 5B), **Aset Non-Kas** (`assets` & `asset_events`), dan **Kewajiban** (`liabilities` & `liability_events`):
+
+### 1. Skema Data & Integritas (`assets`, `asset_events`, `liabilities`, `liability_events`)
+- Seluruh nominal moneter menggunakan `NUMERIC(20,2)` (`bcadd`, `bcsub`, `bccomp` via `DecimalAmount`), dan `interest_rate` pada kewajiban menggunakan `NUMERIC(7,4)`.
+- **Pemisahan Nilai Pasar vs Nilai Tercatat Akuntansi pada Aset**:
+  - `acquisition_cost`: biaya perolehan awal.
+  - `current_value`: estimasi nilai pasar saat ini (dapat diperbarui melalui `PUT /assets/{asset}` tanpa menghasilkan jurnal revaluasi otomatis maupun mengubah nilai tercatat akuntansi).
+  - `carrying_amount`: nilai tercatat buku akuntansi yang hanya berubah melalui peristiwa berjurnal (`ACQUISITION`, `VALUE_ADJUSTMENT`, `DISPOSAL`) atau pembalikan jurnal Phase 6C.
+- **Pencegahan Hapus Fisik**: Model `Asset` dan `Liability` memblokir penghapusan fisik (`LogicException`) apabila telah memiliki riwayat akuntansi (`opening_journal_entry_id` atau peristiwa berjurnal); `AssetEvent` dan `LiabilityEvent` yang telah tertaut ke jurnal bersifat immutable.
+
+### 2. Pendaftaran Historis vs Pengakuan Saldo Awal vs Perolehan/Pengakuan Baru
+- **`HISTORICAL` (`is_historical = true`)**: mencatat informasi aset/kewajiban sebagai referensi tanpa membuat jurnal akuntansi dan menjaga `carrying_amount` / `outstanding_amount` tetap `0.00`.
+- **`OPENING_BALANCE`**: wajib menyertakan `effective_date` dan `counterpart_coa_id` (misalnya akun Ekuitas Saldo Awal), membuat serta memposting satu jurnal pembukaan seimbang melalui `JournalEntryService` + `JournalPostingService`, dan menautkan `opening_journal_entry_id` (unik, mencegah pengakuan saldo awal ganda).
+- **`ACQUISITION` (Aset) / `RECOGNITION` (Kewajiban)**: mencatat peristiwa awal sekaligus memposting jurnal seimbang.
+
+### 3. Pemetaan Jurnal Akuntansi
+- **Perolehan Aset via Kas/Bank**: Debit COA Aset, Kredit COA Kas & Bank.
+- **Perolehan Aset via Kewajiban (`liability_id` / COA Kewajiban)**: Debit COA Aset, Kredit COA Kewajiban (bila tertaut ke entitas `Liability`, peristiwa kewajiban dan penambahan `outstanding_amount` ikut disinkronkan dalam satu jurnal gabungan yang sama tanpa duplikasi).
+- **Penyesuaian Nilai Aset (`VALUE_ADJUSTMENT`)**: `INCREASE` → Debit COA Aset / Kredit COA Lawan; `DECREASE` → Debit COA Lawan / Kredit COA Aset.
+- **Pelepasan Aset (`DISPOSAL`)**: mempertahankan baris aset dengan status `DISPOSED`, mencatat `disposed_at`, memblokir perolehan atau penyesuaian berikutnya, dan menghapusbukukan sisa `carrying_amount` (Debit COA Lawan Pelepasan, Kredit COA Aset).
+- **Pengakuan Awal Kewajiban (`INITIAL_RECOGNITION`)**: Debit COA Lawan (Kas/Bank, Aset, Beban, atau Ekuitas), Kredit COA Kewajiban.
+- **Pembayaran Kewajiban (`REPAYMENT`)**: Debit COA Kewajiban (`principal_amount` ≤ `outstanding_amount`), Debit COA Beban Bunga `EXPENSE` (`interest_amount` jika > 0), Kredit COA Kas & Bank (`principal + interest`). Bila sisa pokok menjadi `0.00`, status otomatis menjadi `PAID_OFF`.
+
+### 4. Sinkronisasi Saldo & Perilaku Pembalikan Phase 6C (`AssetLiabilitySyncService`)
+- `Asset::carrying_amount` serta `Liability::outstanding_amount` dan `status` dihitung ulang dari baris `journal_entry_lines` berstatus `POSTED` dengan `reversed_at IS NULL` (baik saat pencatatan peristiwa baru maupun secara atomik di dalam `JournalReversalService` setelah pembalikan Phase 6C), sehingga saldo tidak pernah menyimpang dari riwayat jurnal.
+
+### 5. Endpoint API, RBAC, Idempotensi & Audit
+- **Aset**: `GET/POST /api/workspaces/{workspace}/assets`, `GET/PUT /assets/{asset}`, `GET/POST /assets/{asset}/events`, `POST /assets/{asset}/dispose`.
+- **Kewajiban**: `GET/POST /api/workspaces/{workspace}/liabilities`, `GET/PUT /liabilities/{liability}`, `GET/POST /liabilities/{liability}/events`, `POST /liabilities/{liability}/repayments`.
+- Mutasi mendukung header `Idempotency-Key` (`IdempotencyService`), dilindungi `AssetPolicy` / `LiabilityPolicy` (`OWNER`, `ADMIN`, `MEMBER` mengelola; `VIEWER` baca-saja), dan dicatat ke `asset_audit_events` serta `liability_audit_events` secara append-only.

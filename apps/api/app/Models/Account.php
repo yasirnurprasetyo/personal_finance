@@ -90,6 +90,22 @@ class Account extends Model
     }
 
     /**
+     * @return HasMany<Asset, $this>
+     */
+    public function assets(): HasMany
+    {
+        return $this->hasMany(Asset::class, 'asset_coa_id');
+    }
+
+    /**
+     * @return HasMany<Liability, $this>
+     */
+    public function liabilities(): HasMany
+    {
+        return $this->hasMany(Liability::class, 'liability_coa_id');
+    }
+
+    /**
      * Batasi query akun hanya pada workspace tertentu.
      *
      * @param  Builder<Account>  $query

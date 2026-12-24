@@ -127,6 +127,22 @@ class Workspace extends Model
     }
 
     /**
+     * @return HasMany<Asset, $this>
+     */
+    public function assets(): HasMany
+    {
+        return $this->hasMany(Asset::class);
+    }
+
+    /**
+     * @return HasMany<Liability, $this>
+     */
+    public function liabilities(): HasMany
+    {
+        return $this->hasMany(Liability::class);
+    }
+
+    /**
      * Batasi query workspace hanya pada workspace yang diikuti user.
      *
      * @param  Builder<Workspace>  $query

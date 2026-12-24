@@ -60,6 +60,22 @@ class RelatedParty extends Model
     }
 
     /**
+     * @return HasMany<Asset, $this>
+     */
+    public function assets(): HasMany
+    {
+        return $this->hasMany(Asset::class, 'related_party_id');
+    }
+
+    /**
+     * @return HasMany<Liability, $this>
+     */
+    public function liabilities(): HasMany
+    {
+        return $this->hasMany(Liability::class, 'related_party_id');
+    }
+
+    /**
      * Batasi query pihak terkait hanya pada workspace tertentu.
      *
      * @param  Builder<RelatedParty>  $query

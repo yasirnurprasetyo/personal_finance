@@ -16,12 +16,16 @@ class MasterDataUsageChecker
     {
         return $account->directTransactions()->exists()
             || $account->outgoingTransfers()->exists()
-            || $account->incomingTransfers()->exists();
+            || $account->incomingTransfers()->exists()
+            || $account->assetEvents()->exists()
+            || $account->liabilityEvents()->exists();
     }
 
     public function isRelatedPartyUsed(RelatedParty $party): bool
     {
-        return $party->transactions()->exists();
+        return $party->transactions()->exists()
+            || $party->assets()->exists()
+            || $party->liabilities()->exists();
     }
 
     public function isPaymentMethodUsed(PaymentMethod $method): bool

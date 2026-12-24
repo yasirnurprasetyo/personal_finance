@@ -84,6 +84,22 @@ class CashBankAccount extends Model
     }
 
     /**
+     * @return HasMany<AssetEvent, $this>
+     */
+    public function assetEvents(): HasMany
+    {
+        return $this->hasMany(AssetEvent::class, 'cash_bank_account_id');
+    }
+
+    /**
+     * @return HasMany<LiabilityEvent, $this>
+     */
+    public function liabilityEvents(): HasMany
+    {
+        return $this->hasMany(LiabilityEvent::class, 'cash_bank_account_id');
+    }
+
+    /**
      * Masking nomor rekening agar nomor rekening penuh tidak terekspos pada respons API.
      */
     public function maskedAccountNumber(): ?string

@@ -20,6 +20,7 @@ class JournalReversalService
         private readonly JournalPostingService $postingService,
         private readonly IdempotencyService $idempotencyService,
         private readonly JournalAuditService $auditService,
+        private readonly AssetLiabilitySyncService $assetLiabilitySyncService,
     ) {}
 
     /**
@@ -156,6 +157,8 @@ class JournalReversalService
         $original->reversed_at = $reversedAt;
         $original->reversed_by = $actor->id;
         $original->save();
+
+        $this->assetLiabilitySyncService->syncAfterJournalReversal($original);
 
         $this->auditService->record(
             workspaceId: $workspace->id,

@@ -1,0 +1,12 @@
+<?php
+
+namespace App\Enums;
+
+enum LiabilityAuditEventType: string
+{
+    case LIABILITY_CREATED = 'LIABILITY_CREATED';
+    case LIABILITY_UPDATED = 'LIABILITY_UPDATED';
+    case LIABILITY_RECOGNIZED = 'LIABILITY_RECOGNIZED';
+    case LIABILITY_REPAID = 'LIABILITY_REPAID';
+    case LIABILITY_ADJUSTED = 'LIABILITY_ADJUSTED';
+}

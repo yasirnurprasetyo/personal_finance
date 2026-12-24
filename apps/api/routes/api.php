@@ -1,11 +1,13 @@
 <?php
 
 use App\Http\Controllers\Api\AccountController;
+use App\Http\Controllers\Api\AssetController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CashBankAccountController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\FinancialTransactionController;
 use App\Http\Controllers\Api\JournalEntryController;
+use App\Http\Controllers\Api\LiabilityController;
 use App\Http\Controllers\Api\PaymentMethodController;
 use App\Http\Controllers\Api\RelatedPartyController;
 use App\Http\Controllers\Api\WorkspaceController;
@@ -159,6 +161,36 @@ Route::middleware('auth:sanctum')->group(function (): void {
         ->whereUuid(['workspace', 'transaction']);
     Route::post('/workspaces/{workspace}/transactions/{transaction}/post', [FinancialTransactionController::class, 'post'])
         ->whereUuid(['workspace', 'transaction']);
+
+    Route::get('/workspaces/{workspace}/assets', [AssetController::class, 'index'])
+        ->whereUuid('workspace');
+    Route::post('/workspaces/{workspace}/assets', [AssetController::class, 'store'])
+        ->whereUuid('workspace');
+    Route::get('/workspaces/{workspace}/assets/{asset}', [AssetController::class, 'show'])
+        ->whereUuid(['workspace', 'asset']);
+    Route::put('/workspaces/{workspace}/assets/{asset}', [AssetController::class, 'update'])
+        ->whereUuid(['workspace', 'asset']);
+    Route::get('/workspaces/{workspace}/assets/{asset}/events', [AssetController::class, 'indexEvents'])
+        ->whereUuid(['workspace', 'asset']);
+    Route::post('/workspaces/{workspace}/assets/{asset}/events', [AssetController::class, 'storeEvent'])
+        ->whereUuid(['workspace', 'asset']);
+    Route::post('/workspaces/{workspace}/assets/{asset}/dispose', [AssetController::class, 'dispose'])
+        ->whereUuid(['workspace', 'asset']);
+
+    Route::get('/workspaces/{workspace}/liabilities', [LiabilityController::class, 'index'])
+        ->whereUuid('workspace');
+    Route::post('/workspaces/{workspace}/liabilities', [LiabilityController::class, 'store'])
+        ->whereUuid('workspace');
+    Route::get('/workspaces/{workspace}/liabilities/{liability}', [LiabilityController::class, 'show'])
+        ->whereUuid(['workspace', 'liability']);
+    Route::put('/workspaces/{workspace}/liabilities/{liability}', [LiabilityController::class, 'update'])
+        ->whereUuid(['workspace', 'liability']);
+    Route::get('/workspaces/{workspace}/liabilities/{liability}/events', [LiabilityController::class, 'indexEvents'])
+        ->whereUuid(['workspace', 'liability']);
+    Route::post('/workspaces/{workspace}/liabilities/{liability}/events', [LiabilityController::class, 'storeEvent'])
+        ->whereUuid(['workspace', 'liability']);
+    Route::post('/workspaces/{workspace}/liabilities/{liability}/repayments', [LiabilityController::class, 'repay'])
+        ->whereUuid(['workspace', 'liability']);
 });
 
 Route::prefix('v1')->group(function (): void {

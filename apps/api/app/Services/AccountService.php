@@ -239,6 +239,18 @@ class AccountService
                 ]);
             }
 
+            if ($locked->assets()->exists()) {
+                throw ValidationException::withMessages([
+                    'account' => ['Akun yang masih ditautkan ke data aset tidak dapat dihapus.'],
+                ]);
+            }
+
+            if ($locked->liabilities()->exists()) {
+                throw ValidationException::withMessages([
+                    'account' => ['Akun yang masih ditautkan ke data kewajiban tidak dapat dihapus.'],
+                ]);
+            }
+
             $accountId = $locked->id;
             $code = $locked->code;
             $locked->delete();
